@@ -176,4 +176,9 @@
     <string name="settings_display_native">iPad mini panel, %1$d × %2$d (tap for this screen\'s shape)</string>
     <string name="settings_display_screen">This screen\'s shape, %1$d × %2$d, experimental (tap for the iPad mini panel)</string>
     <string name="settings_display_next_boot">Takes effect at the next start of iPadOS</string>
+    <!-- MipadOS: the host probe (HostProbe.java). -->
+    <string name="device_kernel_probing">%1$s: trying what MipadOS needs of it…</string>
+    <string name="device_kernel_probe_ok">%1$s: everything MipadOS needs of it works (tried on this device).</string>
+    <string name="device_kernel_probe_ok_fallbacks">%1$s: everything MipadOS needs of it works (tried on this device). Done another way here: %2$s.</string>
+    <string name="device_kernel_probe_bad">%1$s: these failed on this device: %2$s. Settings → Share logs has the details.</string>
 </resources>

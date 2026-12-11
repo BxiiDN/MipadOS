@@ -52,6 +52,9 @@ public final class SetupActivity extends Activity {
     /** The GPU's answer, once asked (it takes a few seconds). */
     private static Gpu.Probe gpu;
     private static boolean probing;
+    /** MipadOS: the host probe's answer for the kernel (HostProbe), once run. */
+    private static HostProbe.Result hostProbe;
+    private static boolean hostProbing;
 
     // The firmware step's moving parts, updated in place while a download runs.
     private ProgressBar progress;
@@ -91,7 +94,8 @@ public final class SetupActivity extends Activity {
         primary(next);
         bar.addView(next);
         root.addView(bar);
-        setContentView(root);
+        setContentView(Immersive.frame(this, root));
+        Immersive.apply(this);
 
         if (saved != null) step = Step.valueOf(saved.getString("step", Step.WELCOME.name()));
         else if (DownloadService.running()) step = Step.FIRMWARE;
@@ -186,22 +190,41 @@ public final class SetupActivity extends Activity {
             item(R.string.device_cpu, getString(R.string.device_cpu_ok), GREEN);
         }
 
-        boolean kernel = Setup.kernelOk(cpu.pauth);
-        ok &= kernel;
         String release = Setup.kernelRelease();
         String shortRelease = release.split("-")[0];
-        String kernelText;
-        boolean untested = Setup.kernelUntested(cpu.pauth);
-        if (untested)
-            kernelText = getString(R.string.device_kernel_untested, shortRelease);
-        else if (kernel)
-            kernelText = getString(R.string.device_kernel_ok, shortRelease);
-        else if (Boolean.TRUE.equals(cpu.pauth))
-            kernelText = getString(R.string.device_kernel_bad_pac);
-        else
-            kernelText = getString(R.string.device_kernel_bad, shortRelease,
-                    "5." + Setup.kernelMinor(cpu.pauth));
-        item(R.string.device_kernel, kernelText, untested ? AMBER : kernel ? GREEN : RED);
+        // MipadOS: the kernel is what the host probe finds it does (HostProbe), tried here as
+        // the app, not its version number. A package without the probe: upstream's check.
+        boolean kernel;
+        if (hostProbe == null) {
+            kernel = false;
+            item(R.string.device_kernel, getString(R.string.device_kernel_probing, shortRelease), GREY);
+            if (!hostProbing) {
+                hostProbing = true;
+                final android.content.Context app = getApplicationContext();
+                new Thread(() -> {
+                    HostProbe.Result r = HostProbe.run(app);
+                    main.post(() -> {
+                        hostProbe = r;
+                        hostProbing = false;
+                        if (step == Step.DEVICE && !isFinishing()) render();
+                    });
+                }, "host probe").start();
+            }
+        } else if (hostProbe.verdict == HostProbe.Verdict.NONE) {
+            kernel = Setup.kernelOk(cpu.pauth);
+            item(R.string.device_kernel, kernel ? getString(R.string.device_kernel_ok, shortRelease)
+                    : getString(R.string.device_kernel_bad, shortRelease, "5." + Setup.kernelMinor(cpu.pauth)),
+                    kernel ? GREEN : RED);
+        } else if (hostProbe.verdict == HostProbe.Verdict.PASS) {
+            kernel = true;
+            String fb = hostProbe.fallbacks();
+            item(R.string.device_kernel, fb.isEmpty() ? getString(R.string.device_kernel_probe_ok, shortRelease)
+                    : getString(R.string.device_kernel_probe_ok_fallbacks, shortRelease, fb), GREEN);
+        } else {
+            kernel = false;
+            item(R.string.device_kernel, getString(R.string.device_kernel_probe_bad, shortRelease, hostProbe.failed), RED);
+        }
+        ok &= kernel;
 
         long mem = Setup.totalMemory(this);
         double gib = mem / (double) (1L << 30);
@@ -222,6 +245,10 @@ public final class SetupActivity extends Activity {
                 : getString(R.string.device_storage_low, free, Setup.bytes(Setup.storageNeededLocal(this))),
                 storage ? GREEN : storageLocal ? AMBER : RED);
 
+        if (!ok && hostProbe == null && missing == null) {
+            next.setEnabled(false);  // the probe is running; render() again when it answers
+            return;
+        }
         if (!ok) {
             boolean onlySpace = missing == null && kernel;
             if (onlySpace) button(body, getString(R.string.retry), v -> render());
@@ -601,5 +628,17 @@ public final class SetupActivity extends Activity {
         b.setAllCaps(false);
         b.setBackgroundTintList(ColorStateList.valueOf(Color.BLACK));
         b.setTextColor(GREY);
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) Immersive.apply(this);
+    }
+
+    @Override
+    public void onConfigurationChanged(android.content.res.Configuration c) {
+        super.onConfigurationChanged(c);
+        Immersive.apply(this);
     }
 }

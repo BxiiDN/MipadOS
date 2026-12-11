@@ -173,4 +173,9 @@
     <string name="settings_display_native">iPad mini 面板，%1$d × %2$d（轻点改为本屏幕比例）</string>
     <string name="settings_display_screen">本屏幕比例，%1$d × %2$d，实验性（轻点改回 iPad mini 面板）</string>
     <string name="settings_display_next_boot">下次启动 iPadOS 时生效</string>
+    <!-- MipadOS: the host probe (HostProbe.java). -->
+    <string name="device_kernel_probing">%1$s：正在测试 MipadOS 所需的功能…</string>
+    <string name="device_kernel_probe_ok">%1$s：MipadOS 所需的功能均可用（已在本设备上测试）。</string>
+    <string name="device_kernel_probe_ok_fallbacks">%1$s：MipadOS 所需的功能均可用（已在本设备上测试）。以替代方式实现：%2$s。</string>
+    <string name="device_kernel_probe_bad">%1$s：以下测试在本设备上失败：%2$s。详情见“设置 → 分享日志”。</string>
 </resources>
