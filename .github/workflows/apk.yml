@@ -11,7 +11,9 @@ name: APK
 
 on:
   push:
-    branches: [main, 'mipados/**']
+    # release/vX.Y.Z: MipadOS's release path. The workflow makes the tag vX.Y.Z itself (this
+    # repository's pushes come through a proxy that takes branches, not tags).
+    branches: [main, 'mipados/**', 'release/v*']
     tags: ['v*']
     paths-ignore: ['site/**', '**/*.md', '.github/workflows/site.yml', '.github/workflows/issues.yml', '.github/workflows/pr-review.yml', '.github/ISSUE_TEMPLATE/**', '.github/scripts/**', '.github/prompts/**']
   pull_request:
@@ -141,7 +143,7 @@ jobs:
           mkdir -p build
           if [ -n "$KEYSTORE" ]; then
             echo "$KEYSTORE" | base64 --decode > build/debug.keystore
-          elif [[ "$GITHUB_REF" == refs/tags/* ]]; then
+          elif [[ "$GITHUB_REF" == refs/tags/* || "$GITHUB_REF" == refs/heads/release/v* ]]; then
             echo "::error::a release needs the project's key (secret ANDROID_KEYSTORE)"; exit 1
           else
             echo "::warning::no ANDROID_KEYSTORE secret: signed with a key made for this run"
@@ -149,18 +151,25 @@ jobs:
 
       - name: APK
         run: |
+          case "$GITHUB_REF" in
+            refs/tags/v*) export VERSION_NAME="${GITHUB_REF_NAME#v}" ;;
+            refs/heads/release/v*) export VERSION_NAME="${GITHUB_REF_NAME#release/v}" ;;
+          esac
           scripts/build-apk.sh | tee build/apk.log
           # Every part is in it: build-apk.sh only warns about a missing one.
           # (A branch build of the fork before its first tag has no version tag: not a missing part.)
           if grep '^build-apk.sh: no' build/apk.log | grep -v '^build-apk.sh: no git tag'; then exit 1; fi
-          NAME=MipadOS-${GITHUB_REF_NAME//\//-}
-          [[ "$GITHUB_REF" == refs/tags/* ]] || NAME=MipadOS-$(git rev-parse --short HEAD)
+          case "$GITHUB_REF" in
+            refs/tags/v*) NAME=MipadOS-$GITHUB_REF_NAME ;;
+            refs/heads/release/v*) NAME=MipadOS-${GITHUB_REF_NAME#release/} ;;
+            *) NAME=MipadOS-$(git rev-parse --short HEAD) ;;
+          esac
           # MipadOS's permanent key, by its certificate (docs/mipados/known-issues.md): a tag
           # is never released signed with another.
           BT="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
           CERT=$("$BT/apksigner" verify --print-certs build/apk/idroid.apk | sed -n 's/.*certificate SHA-256 digest: //p' | head -1)
           echo "signing certificate SHA-256: $CERT"
-          if [[ "$GITHUB_REF" == refs/tags/* ]] && [ "$CERT" != "$MIPADOS_CERT" ]; then
+          if [[ "$GITHUB_REF" == refs/tags/* || "$GITHUB_REF" == refs/heads/release/v* ]] && [ "$CERT" != "$MIPADOS_CERT" ]; then
             echo "::error::not signed with MipadOS's key"; exit 1
           fi
           mkdir -p out && cp build/apk/idroid.apk "out/$NAME.apk"
@@ -174,7 +183,7 @@ jobs:
           if-no-files-found: error
 
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/heads/release/v')
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -194,7 +203,7 @@ jobs:
           {
             echo "MipadOS runs iPadOS 27.2.1 (iPad mini, 6th generation) inside an Android app, natively, without root."
             echo
-            echo "**Read first:** [test results](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/mipados/testing.md) · [compatibility](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/mipados/compatibility.md) · [open issues](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/mipados/known-issues.md)"
+            echo "**Read first:** [test results](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/docs/mipados/testing.md) · [compatibility](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/docs/mipados/compatibility.md) · [open issues](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/docs/mipados/known-issues.md)"
             echo
             echo "SHA-256:"; echo '```'; cat out/*.sha256; echo '```'
             echo; sed -n '/^## /,$p' CHANGELOG.md | sed '1,/^## /!{/^## /,$d}'
@@ -205,15 +214,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          TAG=$GITHUB_REF_NAME
+          TAG=${GITHUB_REF_NAME#release/}
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" out/*.apk --clobber
           else
             # A tag with a suffix (v0.1.0-alpha.1) is a pre-release: not offered as an update.
             case "$TAG" in
               *-*) gh release create "$TAG" out/*.apk --title "MipadOS ${TAG#v}" --prerelease \
-                     --notes-file notes.md --verify-tag ;;
+                     --notes-file notes.md --target "$GITHUB_SHA" ;;
               *)   gh release create "$TAG" out/*.apk --title "MipadOS ${TAG#v}" --latest \
-                     --notes-file notes.md --verify-tag ;;
+                     --notes-file notes.md --target "$GITHUB_SHA" ;;
             esac
           fi
