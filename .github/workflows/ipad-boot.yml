@@ -70,9 +70,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Run 48790773876 and 48793633736: the iPad's tap opened Settings, and SpringBoard ran
-          # once, as on the iPhone; the runs before saw it start again every minute. Three alike,
-          # to see whether it holds, and how SpringBoard ends where it does not.
+          # Without the device tree's backlight node (tools/fwprep/registry.go): SpringBoard's
+          # display-mode watchdog aborted it every minute in 4 of 7 boots before.
+          - system: ipad
+            device: iPad14,1
+            ipsw: https://updates.cdn-apple.com/2026FallFCS/3817acb0-03ca-45b0-9e74-e37622c5d7a6/iPad_Fall_2021_27.2.1_24B156_Restore.ipsw
+            restart: true
+            log: "input,missing,proc"
           - system: ipad-again
             device: iPad14,1
             ipsw: https://updates.cdn-apple.com/2026FallFCS/3817acb0-03ca-45b0-9e74-e37622c5d7a6/iPad_Fall_2021_27.2.1_24B156_Restore.ipsw

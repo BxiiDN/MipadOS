@@ -490,6 +490,13 @@ func buildRegistry(dt *dtNode, camera bool) *regNode {
 	// job and the telephony stack answers as on a Wi-Fi-only device, instead of waiting
 	// for a baseband that never boots.
 	drop(tree, "baseband")
+	// No backlight either. The iPad's LCD has a backlight node, the iPhone's OLED panel none;
+	// with the node CoreBrightness looks for the backlight's service (backlight-control),
+	// finds none, and SpringBoard's backlight host often waits out its display-mode watchdog
+	// ("BLS CB_DM watchdog: … LCD transitionToDisplayMode:ActiveOn") and aborts, every minute
+	// or so (iPad boot runs 48796347414, 48805773738). Without it the panel's brightness goes
+	// through the framebuffer, as on the phone, which the framebuffer service answers.
+	drop(tree, "backlight")
 	// Display: the framebuffer service sits on the DeviceTree's display pipe (disp0), where
 	// IOMobileFramebuffer.framework looks for device_type and the panel properties.
 	if disp0 := find(tree, "disp0"); disp0 != nil {
