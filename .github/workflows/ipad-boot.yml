@@ -70,46 +70,39 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # SpringBoard's backlight watchdog (testing.md §9) hits every boot at the Xiaomi Pad 6's
-          # panel. CoreBrightness finds no service with backlight-control on the iPad (the
-          # iPhone's tree has one). Experiment: the framebuffer's (DCP drives the iPad mini's
-          # backlight: its backlight node names a dcp-brightness-node). The property lookups
-          # now show their values.
+          # The framebuffer carries backlight-control on the iPad (tools/fwprep/registry.go), for
+          # SpringBoard's backlight watchdog (testing.md §9): three iPad boots - two as the Xiaomi
+          # Pad 6 runs it (one with backboardd's os_log: is CoreBrightness's container there),
+          # one at the iPad mini's panel booting twice - each also held landscape (--turn); and
+          # the iPhone, unchanged.
           - system: ipad-pad6
             device: iPad14,1
             ipsw: https://updates.cdn-apple.com/2026FallFCS/3817acb0-03ca-45b0-9e74-e37622c5d7a6/iPad_Fall_2021_27.2.1_24B156_Restore.ipsw
             restart: false
             as_tablet: true
             panel: "1800 2880 309"
-            log: "input,missing,proc"
-            exp: ""
-          - system: ipad-pad6-fb
+            log: "input,missing,proc,trap --only backboardd --guest-env OS_ACTIVITY_DT_MODE=1"
+          - system: ipad-pad6-again
             device: iPad14,1
             ipsw: https://updates.cdn-apple.com/2026FallFCS/3817acb0-03ca-45b0-9e74-e37622c5d7a6/iPad_Fall_2021_27.2.1_24B156_Restore.ipsw
             restart: false
             as_tablet: true
             panel: "1800 2880 309"
             log: "input,missing,proc"
-            exp: "fb-backlight"
-          - system: ipad-pad6-fb2
+          - system: ipad
             device: iPad14,1
             ipsw: https://updates.cdn-apple.com/2026FallFCS/3817acb0-03ca-45b0-9e74-e37622c5d7a6/iPad_Fall_2021_27.2.1_24B156_Restore.ipsw
-            restart: false
-            as_tablet: true
-            panel: "1800 2880 309"
+            restart: true
             log: "input,missing,proc"
-            exp: "fb-backlight"
           - system: iphone
             device: iPhone14,7
             ipsw: https://updates.cdn-apple.com/2026FallFCS/c88fcdd7-5c0b-4f57-81f3-42fc081327fc/iPhone14,7_27.2.1_24B156_Restore.ipsw
             restart: false
             log: "input,missing,proc"
-            exp: ""
     env:
       L: ${{ github.workspace }}/work/local
       MINUTES: ${{ inputs.minutes || '20' }}
       HOME_FILE: ${{ github.workspace }}/work/local/root/private/var/mobile/Library/SpringBoard/IconState.plist
-      MIPADOS_EXP: ${{ matrix.exp || '' }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7

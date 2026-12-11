@@ -497,10 +497,21 @@ func buildRegistry(dt *dtNode, camera bool) *regNode {
 			chain: append([]string{"IOMobileFramebufferShim", "IOMobileFramebuffer"}, base...), planes: 1, id: id.take(),
 			props: vDict{{"IOClass", vStr("IOMobileFramebufferShim")}, {"IOProviderClass", vStr("AppleARMIODevice")},
 				{"IOUserClientClass", vStr("IOMobileFramebufferUserClient")}, {"IOMFBDisplayExternal", vBool(false)}}})
-		// EXPERIMENT (CI only, MIPADOS_EXP): the display's brightness through the framebuffer.
-		if os.Getenv("MIPADOS_EXP") == "fb-backlight" {
-			fb := disp0.children[len(disp0.children)-1]
-			fb.props.set("backlight-control", vBool(true))
+		// A backlight the display coprocessor drives (the iPad mini's LCD: its backlight node
+		// names a dcp-brightness-node, and nothing in the tree has backlight-control) is the
+		// framebuffer's: CoreBrightness, which looks for the service with backlight-control,
+		// builds its display's container on it. Without one every DisplayMode set fails ("No
+		// container for handle Display(id: 1)") and SpringBoard's backlight host waits on its
+		// transition to ActiveOn until its watchdog aborts it, again after every relaunch
+		// (docs/mipados/testing.md §9; with it, no abort: iPad boot run 48868336049). The
+		// iPhone's backlight node has backlight-control itself and is left alone.
+		if bl := find(tree, "backlight"); bl != nil {
+			if _, i := bl.props.get("dcp-brightness-node"); i >= 0 {
+				if _, j := bl.props.get("backlight-control"); j < 0 {
+					fb := disp0.children[len(disp0.children)-1]
+					fb.props.set("backlight-control", vBool(true))
+				}
+			}
 		}
 	}
 	// The platform expert is named after the board and carries the device tree root's model
