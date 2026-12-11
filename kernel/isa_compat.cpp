@@ -23,7 +23,7 @@
 namespace idroid::isa_compat {
 namespace {
 
-bool g_jscvt, g_address_pac, g_generic_pac, g_rcpc;
+bool g_jscvt, g_address_pac, g_generic_pac, g_rcpc, g_rcpc2;
 std::array<uint64_t, 2> g_generic_key;
 
 fpsimd_context* fp_context(mcontext_t& m) {
@@ -246,7 +246,61 @@ bool ldapr(mcontext_t& m, uint32_t insn) {
   return true;
 }
 
+// MipadOS: FEAT_LRCPC2's unscaled-offset forms (size 011001 opc 0 imm9 00 Rn Rt): LDAPUR{,B,H},
+// LDAPURS{B,H,W} and STLUR{,B,H}, which the Kryo 585 (LRCPC, no ILRCPC) traps on. The shared
+// cache is built for arm64e's baseline (no LRCPC2: the iPad cache's census, testing.md §1, found
+// matches of the bit pattern only); this is for code that is not, and it keeps such a process
+// running where a stray one would have stopped it with SIGILL. A load is done as the acquire
+// LDAPR does (here LDAR's stronger one), a store as a release; unaligned or unreadable takes the
+// fault the hardware would.
+bool rcpc2(mcontext_t& m, uint32_t insn) {
+  const unsigned size = 1u << (insn >> 30), opc = (insn >> 22) & 3;
+  const unsigned rn = (insn >> 5) & 31, rt = insn & 31;
+  // Unallocated: a 64-bit load sign-extended (size 3, opc 2 or 3), a 32-bit one to 32 bits.
+  if ((size == 8 && opc >= 2) || (size == 4 && opc == 3)) return false;
+  int64_t imm = static_cast<int64_t>((insn >> 12) & 0x1ff);
+  if (imm & 0x100) imm -= 0x200;
+  const uint64_t addr = (rn == 31 ? m.sp : m.regs[rn]) + static_cast<uint64_t>(imm);
+  if ((addr & (size - 1)) || !vm::range_in_guest(addr, size)) return false;
+  const int saved_errno = errno;
+  if (opc == 0) {  // STLUR: a release store
+    uint64_t value = rt == 31 ? 0 : m.regs[rt];
+    __atomic_thread_fence(__ATOMIC_RELEASE);
+    iovec local{&value, size};
+    iovec remote{reinterpret_cast<void*>(addr), size};
+    const auto bytes = process_vm_writev(getpid(), &local, 1, &remote, 1, 0);
+    errno = saved_errno;
+    if (bytes != static_cast<ssize_t>(size)) return false;
+    __atomic_thread_fence(__ATOMIC_SEQ_CST);
+    m.pc += 4;
+    return true;
+  }
+  uint64_t probe;
+  iovec local{&probe, size};
+  iovec remote{reinterpret_cast<void*>(addr), size};
+  const auto bytes = process_vm_readv(getpid(), &local, 1, &remote, 1, 0);
+  errno = saved_errno;
+  if (bytes != static_cast<ssize_t>(size)) return false;
+  uint64_t value;
+  switch (size) {
+    case 1: value = __atomic_load_n(reinterpret_cast<uint8_t*>(addr), __ATOMIC_ACQUIRE); break;
+    case 2: value = __atomic_load_n(reinterpret_cast<uint16_t*>(addr), __ATOMIC_ACQUIRE); break;
+    case 4: value = __atomic_load_n(reinterpret_cast<uint32_t*>(addr), __ATOMIC_ACQUIRE); break;
+    default: value = __atomic_load_n(reinterpret_cast<uint64_t*>(addr), __ATOMIC_ACQUIRE); break;
+  }
+  if (opc >= 2) {  // sign-extended: to 64 bits (opc 2), or to 32 with the upper half zero (opc 3)
+    const unsigned bits = size * 8;
+    const int64_t wide = static_cast<int64_t>(value << (64 - bits)) >> (64 - bits);
+    value = opc == 2 ? static_cast<uint64_t>(wide) : static_cast<uint32_t>(wide);
+  }
+  if (rt != 31) m.regs[rt] = value;
+  m.pc += 4;
+  return true;
+}
+
 }  // namespace
+
+void set_software_rcpc2(bool on) { g_rcpc2 = on; }
 
 void init() {
   const unsigned long hwcap = getauxval(AT_HWCAP);
@@ -254,11 +308,16 @@ void init() {
   g_address_pac = !(hwcap & HWCAP_PACA);
   g_generic_pac = !(hwcap & HWCAP_PACG);
   g_rcpc = !(hwcap & HWCAP_LRCPC);
+#ifndef HWCAP_ILRCPC
+#define HWCAP_ILRCPC (1 << 26)
+#endif
+  g_rcpc2 = !(hwcap & HWCAP_ILRCPC);
   if (g_generic_pac && getrandom(g_generic_key.data(), sizeof g_generic_key, 0) != sizeof g_generic_key)
     fatal("cannot initialize software PACGA key");
-  if (g_jscvt || g_address_pac || g_generic_pac || g_rcpc)
-    ILOG(kLoad, "software ARM64 instructions:%s%s%s%s", g_jscvt ? " JSCVT" : "",
-         g_address_pac ? " address PAuth" : "", g_generic_pac ? " PACGA" : "", g_rcpc ? " RCpc" : "");
+  if (g_jscvt || g_address_pac || g_generic_pac || g_rcpc || g_rcpc2)
+    ILOG(kLoad, "software ARM64 instructions:%s%s%s%s%s", g_jscvt ? " JSCVT" : "",
+         g_address_pac ? " address PAuth" : "", g_generic_pac ? " PACGA" : "", g_rcpc ? " RCpc" : "",
+         g_rcpc2 ? " LRCPC2" : "");
 }
 
 // The host lets a guest read these counters only where its kernel enables them at EL0 (CNTKCTL_EL1),
@@ -297,7 +356,7 @@ bool emulate(ucontext_t* uc) {
     m.pc += 4;
     return true;
   }
-  if (!g_jscvt && !g_address_pac && !g_generic_pac && !g_rcpc) return false;
+  if (!g_jscvt && !g_address_pac && !g_generic_pac && !g_rcpc && !g_rcpc2) return false;
   if (g_jscvt && (insn & 0xfffffc00u) == 0x1e7e0000u)
     return jscvt(m, insn);
   if (g_generic_pac && (insn & 0xffe0fc00u) == 0x9ac03000u) {
@@ -310,6 +369,8 @@ bool emulate(ucontext_t* uc) {
   }
   if (g_rcpc && (insn & 0x3ffffc00u) == 0x38bfc000u)
     return ldapr(m, insn);
+  if (g_rcpc2 && (insn & 0x3f200c00u) == 0x19000000u)
+    return rcpc2(m, insn);
   return g_address_pac && address_pac(m, insn);
 }
 

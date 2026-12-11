@@ -104,6 +104,38 @@ int main() {
   expect(code[3] == 0xd61f0260u, "braaz x19 rewritten as br x19");
 
   expect(page_is_rx(base), "the page is still r-x");
+
+  // MipadOS: LRCPC2 (the Kryo 585 has LRCPC, not ILRCPC): LDAPUR, LDAPURSB, STLUR, emulated.
+  const uint64_t data = base + 0x10000;
+  void* d = mmap(reinterpret_cast<void*>(data), 0x4000, PROT_READ | PROT_WRITE,
+                 MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
+  expect(d == reinterpret_cast<void*>(data), "data page mapped");
+  uint64_t* words = static_cast<uint64_t*>(d);
+  words[2] = 0x1122334455667788ull;  // at data + 16
+  static_cast<uint8_t*>(d)[24] = 0xf0;
+  isa_compat::set_software(false, false, false, false);
+  isa_compat::set_software_rcpc2(true);
+  // The instruction is read from pc: a small RW page of its own for these.
+  void* c2 = mmap(reinterpret_cast<void*>(base + 0x20000), 0x4000, PROT_READ | PROT_WRITE,
+                  MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
+  uint32_t* insns = static_cast<uint32_t*>(c2);
+  // ldapur x0, [x1, #-8]: size 3, opc 1, imm9 -8 (0x1f8), Rn 1, Rt 0
+  insns[0] = 0xd9400000u | (0x1f8u << 12) | (1u << 5) | 0u;
+  // ldapursb x2, [x1]: size 0, opc 2, imm 0, Rn 1, Rt 2 (sign-extended to 64 bits)
+  insns[1] = 0x19800000u | (1u << 5) | 2u;
+  // stlur w3, [x1, #8]: size 2, opc 0, imm 8, Rn 1, Rt 3
+  insns[2] = 0x99000000u | (8u << 12) | (1u << 5) | 3u;
+  memset(&uc, 0, sizeof uc);
+  m.pc = base + 0x20000;
+  m.regs[1] = data + 24;
+  expect(isa_compat::emulate(&uc) && m.regs[0] == 0x1122334455667788ull && m.pc == base + 0x20004,
+         "ldapur x0, [x1, #-8] emulated");
+  expect(isa_compat::emulate(&uc) && m.regs[2] == 0xfffffffffffffff0ull, "ldapursb x2, [x1] sign-extends");
+  m.regs[3] = 0xdeadbeefcafef00dull;
+  expect(isa_compat::emulate(&uc) && *reinterpret_cast<uint32_t*>(data + 32) == 0xcafef00du &&
+             m.pc == base + 0x2000c,
+         "stlur w3, [x1, #8] stores the low word");
+  isa_compat::set_software_rcpc2(false);
   expect(isa_compat::rewritten() == 4, "four sites rewritten");
   printf("isatest: %s\n", failures ? "FAILED" : "ok");
   return failures ? 1 : 0;
