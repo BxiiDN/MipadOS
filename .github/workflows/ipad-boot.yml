@@ -70,32 +70,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Run 48820887243: CoreBrightness in backboardd has no container for the display ("No
-          # container for handle Display(id: 1)"), so the DisplayMode SpringBoard's backlight
-          # host sets fails and its transition to ActiveOn never ends. The registry now carries
-          # the LCD's backlight service (tools/fwprep/registry.go). Two boots with backboardd's
-          # os_log, one as the Xiaomi Pad 6 runs it.
+          # Run 48825901242: with the backlight service, backboardd faults (SIGSEGV) every two
+          # minutes on the iPad, never on the iPhone (whose tree has core-brightness too). Where?
           - system: ipad
             device: iPad14,1
             ipsw: https://updates.cdn-apple.com/2026FallFCS/3817acb0-03ca-45b0-9e74-e37622c5d7a6/iPad_Fall_2021_27.2.1_24B156_Restore.ipsw
-            restart: false
-            log: "input,missing,proc,trap --only backboardd --guest-env OS_ACTIVITY_DT_MODE=1"
-          - system: ipad-again
-            device: iPad14,1
-            ipsw: https://updates.cdn-apple.com/2026FallFCS/3817acb0-03ca-45b0-9e74-e37622c5d7a6/iPad_Fall_2021_27.2.1_24B156_Restore.ipsw
-            restart: false
-            log: "input,missing,proc,trap --only backboardd --guest-env OS_ACTIVITY_DT_MODE=1"
-          - system: ipad-pad6
-            device: iPad14,1
-            ipsw: https://updates.cdn-apple.com/2026FallFCS/3817acb0-03ca-45b0-9e74-e37622c5d7a6/iPad_Fall_2021_27.2.1_24B156_Restore.ipsw
-            restart: false
-            log: "input,missing,proc"
-            as_tablet: true
-            panel: "1800 2880 309"
-          # The iPhone with the same registry code (its tree: is there a backlight node?).
-          - system: iphone
-            device: iPhone14,7
-            ipsw: https://updates.cdn-apple.com/2026FallFCS/c88fcdd7-5c0b-4f57-81f3-42fc081327fc/iPhone14,7_27.2.1_24B156_Restore.ipsw
             restart: false
             log: "input,missing,proc"
     env:
@@ -222,6 +201,14 @@ jobs:
             python3 tests/compat/oslog_records.py "$L/boot.log" "$prog" 'BacklightServices|\[BLS|Backlight|Brightness|DisplayMode|display mode|flipbook|TSM|OSDI|CB_DM|transition|watchdog|ActiveOn' \
               | cut -c1-500 | head -120 || true
           done
+          echo "--- backboardd's first fault: ikernel's report, frames named, and what it asked just before"
+          n=$(grep -anE '^ikernel: guest .*backboardd' "$L/boot.log" | head -1 | cut -d: -f1)
+          if [ -n "$n" ]; then
+            sed -n "${n},$((n + 30))p" "$L/boot.log" | grep -aE '^ikernel|^  (x|frame)|message' | head -24
+            C=$(find "$L/root" -name dyld_shared_cache_arm64e -type f 2>/dev/null | head -1)
+            python3 tools/dsc_sym.py "$(dirname "$C")" $(sed -n "${n},$((n + 30))p" "$L/boot.log" | grep -aoE '(pc|lr|frame +[0-9]+) 0x[0-9a-f]+' | awk '{print $NF}' | awk '!s[$0]++') 2>&1 | head -24 || true
+            sed -n "$((n > 300 ? n - 300 : 1)),$((n - 1))p" "$L/boot.log" | grep -aE 'IOKit|IOConnect|backlight|Backlight|Brightness|DCP|dcp' | tail -40 | cut -c1-220
+          fi
           echo "--- the runner's load, and the busiest programs, before each abort"
           grep -aoE '^\[?[0-9:.]* *ikernel: abort_with_payload \(pid [0-9]+ [^)]*SpringBoard' "$L/boot.log" | head -3 || true
           grep -a '^== ' shots/top.txt | awk '{print $2, $4, $5, $6}' | tr '\n' ';' | head -c 3000; echo
