@@ -4,6 +4,7 @@
 #include "iokit.h"
 
 #include <sys/mman.h>
+#include <sys/prctl.h>
 #include <sys/stat.h>
 #include <ctime>
 #include <fcntl.h>
@@ -1668,6 +1669,10 @@ void input_from_host(const hostlink::Input& in) {
   std::lock_guard<std::mutex> hold(g_hid_lock);
   if (in.kind == hostlink::Input::kTouch || in.kind == hostlink::Input::kDisconnected) {
     HidService* d = hid_service_for(kUsagePageDigitizer, kUsageTouchScreen);
+    if (log_on(Log::kInput) && in.kind == hostlink::Input::kTouch)
+      logf("input: touch finger %u phase %u at %.3f,%.3f -> %s%s", in.a, in.b, in.x, in.y,
+           d ? "the touchscreen's queue" : "no touchscreen service has a client: dropped",
+           d && !d->notify_port ? " (no notification port yet)" : "");
     if (!d) return;
     if (in.kind == hostlink::Input::kDisconnected) {
       for (uint32_t i = 0; i < 5; ++i) {
@@ -2149,7 +2154,13 @@ bool serve(Kobj kind, const Request& rq, ReplySpec& out) {
       } else if (conforms(g_nodes[node], "IOHIDEventService")) {
         if (type != kHidEventServiceClientType) { out.ret = kIOReturnUnsupported; return true; }
         std::lock_guard<std::mutex> hold(g_hid_lock);
-        hid_service(node);
+        HidService* opened = hid_service(node);
+        if (log_on(Log::kInput)) {
+          char who[17] = {};
+          prctl(PR_GET_NAME, who, 0, 0, 0);  // the program's name (proc.cpp sets it)
+          logf("input: %s opened HID service %s (usage page %#x usage %#x)", who,
+               g_nodes[node].name.c_str(), opened->usage_page, opened->usage);
+        }
         hostlink::set_input_sink(input_from_host);
         hostlink::start();
       }
