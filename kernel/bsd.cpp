@@ -949,8 +949,10 @@ Sys do_ulock_wake(uint32_t op, uint64_t addr) {
   return ulock_result(op, 0);
 }
 
-[[noreturn]] void do_exit(int status) {
+[[noreturn]] void do_exit(int status, uint64_t fp) {
   ILOG(kTrap, "exit(%d)", status);
+  ILOG(kProc, "proc: pid %d %s exits with status %d", proc::self_pid(), g_exe_path, status);
+  if (log_on(Log::kProc) && status != 0) log_guest_frames(fp);
   proc::on_exit(status << 8);
   _exit(status);
 }
@@ -959,7 +961,7 @@ Sys do_ulock_wake(uint32_t op, uint64_t addr) {
 
 Sys bsd(Ctx& c, int n, const uint64_t* a) {
   switch (n) {
-    case B_exit: do_exit(static_cast<int>(a[0]));
+    case B_exit: do_exit(static_cast<int>(a[0]), c.x()[29]);
     case B_read: case B_read_nocancel: {
       ssize_t r = read(static_cast<int>(a[0]), gp<void>(a[1]), a[2]);
       if (r < 0 && errno == EFAULT && memobj::prepare_write(a[1], a[2]))
