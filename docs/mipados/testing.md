@@ -75,6 +75,52 @@ Run: [iPad boot #48752376697](https://github.com/BxiiDN/MipadOS/actions/runs/487
   which works for iOS on phones; why iPadOS does not act on it here is open
   ([known-issues.md](known-issues.md) #1).
 
+## 5. v0.2: the touch path, iPhone against iPad — iPhone VERIFIED, iPad NOT YET
+
+Run: [iPad boot #48765539748](https://github.com/BxiiDN/MipadOS/actions/runs/48765539748),
+ikernel `--log input`.
+
+- **iPhone14,7 (reference)**: a tap on the Settings icon by its OCR position opened Settings
+  (its page read: `Airplane Mode, Wi-Fi, Bluetooth, General, Accessibility, Battery…`, 30 s
+  after the tap). The harness and ikernel's touch path work.
+- **iPad14,1**: backboardd opens the `touchscreen` HID service and every touch reaches its
+  queue (`input: touch … -> the touchscreen's queue`), and nothing happens on the screen.
+- [Run #48768317492](https://github.com/BxiiDN/MipadOS/actions/runs/48768317492): the tap sent
+  through each of the 8 turns and mirrors of the axes: none opened Settings. Not an
+  orientation problem.
+- [Run #48775930018](https://github.com/BxiiDN/MipadOS/actions/runs/48775930018), backboardd's
+  os_log: `[HID] ignoring connection; bundleID is missing (or invalid) from the attributes:
+  IOHIDEventSystemConnection … process:SpringBoard type:Passive … caller:PencilKit` (and the
+  same for poster extensions); `[EventDelivery]` records at the tap. Being followed up (§9).
+
+## 6. v0.2: iPadOS on the Xiaomi Pad 6's own panel — VERIFIED (CPU rendering, no tablet)
+
+Run: [iPad boot #48772221713 (ipad-screen)](https://github.com/BxiiDN/MipadOS/actions/runs/48772221713) with
+`Caches/idroid/display` = 1800 × 2880 at 309 ppi.
+
+- Frames of **1800 × 2880** over the panel link; OCR of the Home Screen read `FaceTime, Files,
+  Reminders, Maps, Home, Camera, App Store, Books, Games, TV, News, Settings` — a wider grid
+  than on the iPad mini's panel. iPadOS lays itself out on this size; it is the default panel
+  from v0.2.
+
+## 7. v0.2: Linux 4.19's system calls, a processor without PAuth — VERIFIED as far as a runner goes
+
+Run: [iPad boot #48765539748 (ipad-419)](https://github.com/BxiiDN/MipadOS/actions/runs/48765539748)
+and [#48768317492](https://github.com/BxiiDN/MipadOS/actions/runs/48768317492).
+
+- ikernel under `tests/compat/kernel419` (every system call numbered 424 or above answers
+  ENOSYS: pidfd_*, clone3, close_range, openat2, faccessat2, io_uring…), the shared cache
+  prepared with `FWPREP_AS_NO_PAUTH`: launchd, backboardd and SpringBoard up at the first check,
+  Home Screen layout at t+184 s, its labels read at t+456 s — as without the filter.
+- Not shown by a runner: the tablet's own kernel behaviour, Android's app sandbox, the Kryo 585
+  trapping on PAC/JSCVT. The probe (`libmipadosprobe.so`) is what tries those on the tablet.
+
+## 8. v0.2: the PAC site rewrite — VERIFIED (unit test on arm64)
+
+Run: Test workflow `local` job, [#48768317621](https://github.com/BxiiDN/MipadOS/actions/runs/48768317621),
+`tests/host/isatest`: RETAB → RET, BLRAA x1 → BLR x1, AUTIA → NOP, BRAAZ x19 → BR x19, each
+emulated first with the right result; the page stays `r-x`; four sites rewritten.
+
 ## 4. On the Xiaomi Pad 6 — NOT YET RUN
 
 Nothing in this section is proven yet. The procedure, with what each step must show:

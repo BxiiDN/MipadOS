@@ -13,7 +13,8 @@ tablet says so ([testing.md](testing.md)).
 | Pointer authentication (optional) | absent: PAC instructions are rewritten in the shared cache (`-nopauth`) and done in software (`isa_compat.cpp`) | UNTESTED on this CPU |
 | RCpc `ldapr` | present on the A77 (`lrcpc`); rewritten to `ldar` where a core lacks it | UNTESTED on this CPU |
 | `fjcvtzs` (JSCVT) | absent: emulated in ikernel's SIGILL handler (`isa_compat.cpp`) | UNTESTED on this CPU |
-| Linux 5.10+ (no PAuth) | msm-4.19 | **allowed as untested**: every host call ikernel makes exists in 4.19; `pidfd_open`/`pidfd_getfd` use the `/proc` fallback |
+| PAC sites outside the cache | each emulated once, then rewritten as RET/BLR/BR/NOP (v0.2, `isatest`) | unit-tested on arm64; UNTESTED on this CPU |
+| Linux 5.10+ (no PAuth) | msm-4.19.325 | **decided by the probe on the tablet** (v0.2): `libmipadosprobe.so` tries every capability ikernel needs; CI boots iPadOS with all post-4.19 system calls answering ENOSYS (testing.md §7). `pidfd_getfd` is replaced by an `SCM_RIGHTS` handover |
 | 8 GB RAM | 8 GB | OK |
 | 50 GB free storage | 256 GB model | OK |
 | Android phantom-process limit lifted | Developer options (Android 13+) | as upstream's guide |
@@ -31,7 +32,7 @@ without LRCPC2 is to be seen in the tablet's log (`ikernel: SIGILL`).
 | Metal → reims-vgpu → metal2vulkan → Vulkan | inherited from upstream, device-independent |
 | Qualcomm's own Vulkan driver | tried first; on SM8250 it is likely below metal2vulkan's floor |
 | Mesa Turnip (A6xx is Turnip's oldest, best-supported family) | carried in the APK; the app falls back to it automatically | 
-| Adreno 650 tested | **UNTESTED**: upstream tested the 740 (Turnip), 750, 825–840 |
+| Adreno 650 tested | **REFUSED on the tablet in v0.1** (the user's check). v0.2 shows the host's reasons on the GPU page and in the diagnostic archive; the cause is not known until that log is read |
 | CPU rendering fallback | iPad's QuartzCore patches in place (fwprep) |
 
 ## Firmware
