@@ -28,6 +28,10 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  # The certificate of MipadOS's permanent signing key (SHA-256, as apksigner prints it).
+  MIPADOS_CERT: 12993302301bd84cb8b4f7c8678eb6a56b0e37320beedfa8be7b85da23b2e3d0
+
 jobs:
   build:
     runs-on: xcode-27
@@ -151,6 +155,14 @@ jobs:
           if grep '^build-apk.sh: no' build/apk.log | grep -v '^build-apk.sh: no git tag'; then exit 1; fi
           NAME=MipadOS-${GITHUB_REF_NAME//\//-}
           [[ "$GITHUB_REF" == refs/tags/* ]] || NAME=MipadOS-$(git rev-parse --short HEAD)
+          # MipadOS's permanent key, by its certificate (docs/mipados/known-issues.md): a tag
+          # is never released signed with another.
+          BT="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          CERT=$("$BT/apksigner" verify --print-certs build/apk/idroid.apk | sed -n 's/.*certificate SHA-256 digest: //p' | head -1)
+          echo "signing certificate SHA-256: $CERT"
+          if [[ "$GITHUB_REF" == refs/tags/* ]] && [ "$CERT" != "$MIPADOS_CERT" ]; then
+            echo "::error::not signed with MipadOS's key"; exit 1
+          fi
           mkdir -p out && cp build/apk/idroid.apk "out/$NAME.apk"
           (cd out && shasum -a 256 "$NAME.apk" | tee "$NAME.apk.sha256")
           echo "NAME=$NAME" >> "$GITHUB_ENV"
