@@ -70,28 +70,19 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # SpringBoard's backlight host aborts on its display-mode watchdog ("BLS CB_DM watchdog")
-          # in 5 of 9 boots at 1488 x 2266 and 3 of 3 at 1800 x 2880, never on the iPhone
-          # (1170 x 2532). Without the device tree's backlight node it still did (run
-          # 48810330614). Is it how long the CPU takes to draw a frame? A small panel twice, the
-          # iPad mini's once, with the runner's processes sampled.
-          - system: ipad-small
-            device: iPad14,1
-            ipsw: https://updates.cdn-apple.com/2026FallFCS/3817acb0-03ca-45b0-9e74-e37622c5d7a6/iPad_Fall_2021_27.2.1_24B156_Restore.ipsw
-            restart: false
-            panel: "744 1133 163"
-            log: "input,missing,proc"
-          - system: ipad-small-again
-            device: iPad14,1
-            ipsw: https://updates.cdn-apple.com/2026FallFCS/3817acb0-03ca-45b0-9e74-e37622c5d7a6/iPad_Fall_2021_27.2.1_24B156_Restore.ipsw
-            restart: false
-            panel: "744 1133 163"
-            log: "input,missing,proc"
+          # Not the panel's size either (run 48816188109: 744 x 1133 aborted twice, 1488 x 2266
+          # did not). The backlight's own words, from both sides: backboardd's and SpringBoard's
+          # os_log, two boots.
           - system: ipad
             device: iPad14,1
             ipsw: https://updates.cdn-apple.com/2026FallFCS/3817acb0-03ca-45b0-9e74-e37622c5d7a6/iPad_Fall_2021_27.2.1_24B156_Restore.ipsw
             restart: false
-            log: "input,missing,proc"
+            log: "input,missing,proc,trap --only backboardd,SpringBoard --guest-env OS_ACTIVITY_DT_MODE=1"
+          - system: ipad-again
+            device: iPad14,1
+            ipsw: https://updates.cdn-apple.com/2026FallFCS/3817acb0-03ca-45b0-9e74-e37622c5d7a6/iPad_Fall_2021_27.2.1_24B156_Restore.ipsw
+            restart: false
+            log: "input,missing,proc,trap --only backboardd,SpringBoard --guest-env OS_ACTIVITY_DT_MODE=1"
     env:
       L: ${{ github.workspace }}/work/local
       MINUTES: ${{ inputs.minutes || '20' }}
@@ -210,6 +201,12 @@ jobs:
             | sed -E 's/[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]+//' | sort | uniq -c | sort -rn | head -40 || true
           echo "--- what backboardd and SpringBoard did in the 5 s before the first abort (missing log)"
           if [ -n "$n" ]; then sed -n "$((n > 400 ? n - 400 : 1)),$((n - 1))p" "$L/boot.log" | grep -avE '^  |io_connect_method body|IOSurface' | tail -80 | cut -c1-220; fi
+          echo "--- backlight records, SpringBoard and backboardd (os_log), to the first abort"
+          for prog in SpringBoard backboardd; do
+            echo "-- $prog"
+            python3 tests/compat/oslog_records.py "$L/boot.log" "$prog" 'BacklightServices|\[BLS|Backlight|Brightness|DisplayMode|display mode|flipbook|TSM|OSDI|CB_DM|transition|watchdog|ActiveOn' \
+              | cut -c1-500 | head -120 || true
+          done
           echo "--- the runner's load, and the busiest programs, before each abort"
           grep -aoE '^\[?[0-9:.]* *ikernel: abort_with_payload \(pid [0-9]+ [^)]*SpringBoard' "$L/boot.log" | head -3 || true
           grep -a '^== ' shots/top.txt | awk '{print $2, $4, $5, $6}' | tr '\n' ';' | head -c 3000; echo
