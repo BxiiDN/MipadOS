@@ -264,6 +264,7 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
             turn = 0;
         }
         if ((turn & 1) == 1) aspect = 1 / aspect;  // the panel lies across the view
+        float w = Math.min(width, height * aspect), h;
         if (watch) {
             w *= WATCH_FILL;
             if (panelWidth == 0) panelWidth = Device.WATCH.panelWidth;
