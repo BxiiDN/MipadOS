@@ -178,6 +178,24 @@ orientation sensor itself (`SENSOR_RATES {5: 1, 4: 16667}`). A tap in landscape 
 is not proven yet (the test's tap went with orientation 4, which had not turned the picture
 within 25 s).
 
+## 4b. On the Xiaomi Pad 6: 0.2.0-alpha.2's diagnostic ZIP (2026-12-12 06:27) — boot stops after mount
+
+- **GPU: Turnip taken.** `gpu-driver: turnip`; `gpu-host.log`: Turnip loaded through
+  libidroid_vulkan, the runtime's device made (`wire 3, region 1024 MiB, features …`), surfaces
+  in place, `listening on @io.github.bxiidn.mipados.gpu`. No client connected, no pipeline
+  created, no frame (`pipelines: 0 created`). `gpu-probe.log` is the earlier boot's (the probe
+  runs only when no driver is remembered). So making `storageBuffer8BitAccess` optional (0.2.0-
+  alpha.2) let the Adreno 650 through the floor; rendering on it is still unproven.
+- **Boot:** `ikernel.log` (`--log proc`, exits and kills only in that build): launchd stopped
+  and continued `/sbin/fsck`, `/sbin/fsck_apfs`, `/sbin/mount`, all ended 0; nothing after for
+  ten minutes, no process ended, nothing killed, no guest fault. backboardd never opened a HID
+  service (which starts the panel link), so the app's panel never connected. Daemons that keep
+  running log nothing in that build, so how far launchd got is not known: 0.2.0-alpha.3 logs
+  every program started, with times, and the ZIP holds every guest thread's stack.
+- Panel 1800 × 2880 at 309 ppi (SCREEN); MemAvailable 1.6 GiB of 7.4 GiB; the kernel probe
+  still PASS.
+- The boot screen's status line ran off the landscape screen (fixed in 0.2.0-alpha.3).
+
 ## 4a. On the Xiaomi Pad 6: v0.2.0-alpha.1's diagnostic ZIP (2026-12-12) — FIRST DEVICE EVIDENCE
 
 From the user's tablet (23043RP34C, HyperOS 4, Android 17 / API 37, Linux
