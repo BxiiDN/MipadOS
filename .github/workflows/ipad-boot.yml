@@ -1,0 +1,137 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Boots iPadOS 27.2.1 (iPad14,1) under ikernel on an arm64 Linux runner, as test.yml's `guest`
+# job runs iOS programs there (IDROID_TARGET=local: ikernel needs nothing of Android's but the
+# kernel): the IPSW from Apple's server, `fwprep install -device iPad14,1`, then /sbin/launchd.
+#
+# What it proves, and what it cannot: launchd, backboardd and SpringBoard running as their own
+# processes, and the panel's frames (CPU rendering: a runner has no GPU), taken with
+# tools/panel.py while the system starts. Touch, sound, the Adreno 650 and the Xiaomi Pad 6's
+# own kernel are not here: those are proven on the tablet only (docs/mipados/TESTING.md).
+#
+# The screenshots are the run's artifact for a few days; nothing of the firmware is kept.
+name: iPad boot
+
+on:
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: How long to let the system run
+        default: '18'
+  push:
+    branches: ['ci/ipad-boot']
+
+permissions:
+  contents: read
+
+env:
+  NDK_VERSION: 29.0.14206865
+  IPSW_URL: https://updates.cdn-apple.com/2026FallFCS/3817acb0-03ca-45b0-9e74-e37622c5d7a6/iPad_Fall_2021_27.2.1_24B156_Restore.ipsw
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - name: NDK
+        run: |
+          NDK="$ANDROID_HOME/ndk/$NDK_VERSION"
+          [ -d "$NDK" ] || yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK_VERSION" >/dev/null
+          echo "ANDROID_NDK=$NDK" >> "$GITHUB_ENV"
+          command -v ninja >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q ninja-build; }
+      - name: ikernel
+        run: scripts/build.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ikernel
+          path: build/android/ikernel
+          if-no-files-found: error
+
+  boot:
+    needs: build
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 75
+    env:
+      L: ${{ github.workspace }}/work/local
+      MINUTES: ${{ inputs.minutes || '18' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: tools/fwprep/go.mod
+          cache-dependency-path: tools/fwprep/go.sum
+      - uses: actions/download-artifact@v8
+        with:
+          name: ikernel
+          path: build/android
+      - name: Runner
+        run: |
+          chmod 755 build/android/ikernel
+          uname -srm; nproc; free -g; df -h /
+          grep -m1 -E '^Features' /proc/cpuinfo
+          mkdir -p "$L"
+      - name: fwprep
+        run: scripts/build-fwprep.sh host
+      - name: IPSW
+        run: |
+          time curl -fsSL --retry 5 --retry-all-errors -C - -o "$L/fw.ipsw" "$IPSW_URL"
+          ls -l "$L/fw.ipsw"
+      - name: Install iPadOS
+        run: |
+          set -o pipefail
+          time build/host/fwprep install -device iPad14,1 -local-ipsw -firmware "$L/firmware" \
+            -root "$L/root" -ikernel "$PWD/build/android/ikernel" < "$L/fw.ipsw" 2>&1 \
+            | grep -v '^progress ' | tail -60
+          rm -f "$L/fw.ipsw"
+          du -sh "$L/root"; df -h /
+          cat "$L/root/System/Library/Caches/idroid/identity" || true
+          plutil=python3; $plutil - "$L/root/System/Library/CoreServices/SystemVersion.plist" <<'EOF'
+          import plistlib, sys
+          sv = plistlib.load(open(sys.argv[1], 'rb'))
+          print({k: sv.get(k) for k in ("ProductName", "ProductVersion", "ProductBuildVersion")})
+          EOF
+      - name: Boot
+        run: |
+          mkdir -p shots
+          cd "$L"
+          setsid "$GITHUB_WORKSPACE/build/android/ikernel" --root root --panel-port 27042 /sbin/launchd \
+            > boot.log 2>&1 < /dev/null &
+          echo $! > ikernel.pid
+          cd "$GITHUB_WORKSPACE"
+          end=$(( $(date +%s) + MINUTES * 60 )); n=0; home=""
+          while [ "$(date +%s)" -lt "$end" ]; do
+            sleep 45; n=$((n + 1))
+            echo "== $(date -u +%T) ($n)"
+            ps -u "$(id -u)" -o pid=,rss=,comm= | sort -k2 -n -r | head -12
+            for p in launchd backboardd SpringBoard; do
+              pgrep -x "$p" >/dev/null && echo "running: $p" || echo "not running: $p"
+            done
+            timeout 40 python3 tools/panel.py shot "shots/$(printf %02d $n).png" 2>&1 | tail -1 || true
+            if [ -z "$home" ] && [ -f "$L/root/private/var/mobile/Library/SpringBoard/IconState.plist" ]; then
+              home=$n; echo "IconState.plist written: the Home Screen's layout exists ($n)"
+            fi
+            if [ -n "$home" ] && [ $((n - home)) -ge 3 ]; then break; fi
+            kill -0 "$(cat "$L/ikernel.pid")" 2>/dev/null || { echo "ikernel ended"; break; }
+          done
+          {
+            echo "## iPadOS boot on an arm64 runner"
+            for p in launchd backboardd SpringBoard; do
+              pgrep -x "$p" >/dev/null && echo "- $p: running" || echo "- $p: **not running**"
+            done
+            [ -n "$home" ] && echo "- IconState.plist written at check $home" || echo "- IconState.plist: **not written**"
+            echo; echo "Screenshots: the run's artifact \`ipad-boot-shots\`."
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Log
+        if: always()
+        run: |
+          tail -150 "$L/boot.log" || true
+          echo "--- crash-looping or missing:"; grep -aE 'exited|signal|missing|fatal|panic' "$L/boot.log" | sort | uniq -c | sort -rn | head -40 || true
+          pkill -f "build/android/ikernel" || true
+          cp "$L/boot.log" shots/ 2>/dev/null || true
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ipad-boot-shots
+          path: shots/
+          retention-days: 5
