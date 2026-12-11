@@ -52,7 +52,7 @@ public final class SettingsActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Color.BLACK);
-        root.setFitsSystemWindows(true);
+        root.setPadding(0, dp(24), 0, 0);  // the bars are hidden (Immersive): room for the title
 
         LinearLayout bar = new LinearLayout(this);
         bar.setGravity(Gravity.CENTER_VERTICAL);
@@ -79,7 +79,8 @@ public final class SettingsActivity extends Activity {
         body.setPadding(dp(16), dp(8), dp(16), dp(24));
         scroll.addView(body);
         root.addView(scroll, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
-        setContentView(root);
+        setContentView(Immersive.frame(this, root));
+        Immersive.apply(this);
 
         if (saved != null) {
             page = Page.valueOf(saved.getString("page", Page.MAIN.name()));
@@ -467,5 +468,17 @@ public final class SettingsActivity extends Activity {
         } catch (IOException e) {
             return getString(R.string.licenses_missing, name);
         }
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) Immersive.apply(this);
+    }
+
+    @Override
+    public void onConfigurationChanged(android.content.res.Configuration c) {
+        super.onConfigurationChanged(c);
+        Immersive.apply(this);
     }
 }
