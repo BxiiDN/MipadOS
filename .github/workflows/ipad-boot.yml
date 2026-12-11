@@ -165,12 +165,12 @@ jobs:
         run: |
           echo "--- input"; grep -a 'input: ' "$L/boot.log" | head -60 || true
           ls -la "$L/boot.log"
-          echo "--- backboardd's own words: HID, touch, digitizer, display"
-          python3 tests/compat/oslog_records.py "$L/boot.log" backboardd '\[(HID|Touch|Digitizer|Event|Input)|touch|digitiz|contact|palm|reject|drop|ignor' | tail -250 || true
-          echo "--- backboardd, every category, the last 80"
-          python3 tests/compat/oslog_records.py "$L/boot.log" backboardd | tail -80 || true
-          echo "--- raw lines around the first [HID] record"
-          grep -a -m3 -A6 'backboardd\[.*\[HID\]' "$L/boot.log" | cut -c1-300 || true
+          echo "--- backboardd: event delivery, touches, digitizers (whole records)"
+          python3 tests/compat/oslog_records.py "$L/boot.log" backboardd '\[(EventDelivery|Touch|Digitizer|Event|Input|Pointer|Gesture)\]|touch|digitiz|contact|destination|deferr|drop' | head -300 || true
+          echo "--- backboardd: [HID], the distinct messages"
+          python3 tests/compat/oslog_records.py "$L/boot.log" backboardd '\[HID\]' | cut -c40- | sed -E 's/[0-9A-F]{8}-[0-9A-F-]{27}//g; s/pid:[0-9]+//g' | sort | uniq -c | sort -rn | head -40 || true
+          echo "--- backboardd: every category, the last 60"
+          python3 tests/compat/oslog_records.py "$L/boot.log" backboardd | tail -60 || true
           echo "--- a sample of other lines"; grep -av 'backboardd\[' "$L/boot.log" | sed -n '1000,1020p' | cut -c1-300 || true
           echo "--- kernel419 / ENOSYS"; grep -aiE 'kernel419|ENOSYS|errno 38|pidfd' "$L/boot.log" | sort | uniq -c | sort -rn | head -20 || true
           echo "--- breakpoints, illegal instructions"
