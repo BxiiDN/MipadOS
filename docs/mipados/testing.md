@@ -37,11 +37,27 @@ the NDK as for Android).
 - Seen in the log: a handful of widget extensions and `chronod` stopping on a guest
   breakpoint (`brk`) — not on the path to the Home Screen; to look at.
 
-## 3. Home Screen read, an app opened, second boot — pending
+## 3. The Home Screen read — VERIFIED (CPU rendering, no tablet); app open — NOT YET
 
-Run: the next `iPad boot` (with `tools/ci_panel.py`): OCR of the Home Screen, a tap on the
-Settings icon by its label, the swipe Home, then the system stopped and started again on
-the same Data volume. Results are added here when the run ends.
+Run: [iPad boot #48748408354](https://github.com/BxiiDN/MipadOS/actions/runs/48748408354)
+(`tools/ci_panel.py`: one panel connection for the whole boot, OCR with tesseract).
+
+- The first frames reached the panel link about 9 minutes in (CPU rendering on 4 runner
+  cores). OCR of the 1488 × 2266 frames read the **iPadOS Home Screen**:
+  `9:03AM Fri Dec 11` (the date beside the time is iPadOS's status bar; an iPhone's shows
+  the time alone), a calendar widget's days, and the dock and grid labels
+  `Files, Home, Camera, App Store, Books, Games, TV, News, Settings`.
+- SpringBoard was not running at one check (t+686 s) and was again at the next: it
+  restarted once, with no breakpoint of its own in the log. To find out.
+- Tapping the Settings icon by its OCR position: the frames read over the next 12 s were
+  still the Home Screen's. The run counted that as "opened" by a too-loose rule; it is not
+  claimed. The rule now asks for the Settings app's own words for two minutes (next run).
+- Second boot on the same Data volume (every ikernel process killed, as Android's
+  force-stop does): SpringBoard up at once; `IconState.plist` kept, not rewritten (its time
+  stayed 08:57:32). The frames read 6 minutes in were not yet the Home Screen's labels when
+  the run stopped looking; the next run waits for them.
+- Breakpoints (`brk`) in the log, none in SpringBoard or backboardd: CalculatorWidget,
+  LauncherControlExtension, bluetoothd, SBRendererService, chronod, coreservicesd.
 
 ## 4. On the Xiaomi Pad 6 — NOT YET RUN
 
