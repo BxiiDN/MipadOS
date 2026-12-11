@@ -498,6 +498,23 @@ func buildRegistry(dt *dtNode, camera bool) *regNode {
 			props: vDict{{"IOClass", vStr("IOMobileFramebufferShim")}, {"IOProviderClass", vStr("AppleARMIODevice")},
 				{"IOUserClientClass", vStr("IOMobileFramebufferUserClient")}, {"IOMFBDisplayExternal", vBool(false)}}})
 	}
+	// The backlight of an LCD panel (the iPad's; the iPhone's OLED panel has none): CoreBrightness
+	// builds its display's container on the service that has backlight-control. Without one,
+	// every DisplayMode it is asked to set fails ("No container for handle Display(id: 1)"), and
+	// SpringBoard's backlight host waits on the transition to ActiveOn until its watchdog aborts
+	// it, again after every relaunch (iPad boot runs 48796347414 to 48820887243). The service
+	// sits on the device tree's backlight node, as the backlight driver's does; brightness is
+	// IODisplayParameters' (the IOKit display convention: min, max, value). Setting it is
+	// accepted; the host's screen keeps its own brightness.
+	if bl := find(tree, "backlight"); bl != nil {
+		bl.children = append(bl.children, &regNode{name: "AppleARMBacklight", class: "AppleARMBacklight",
+			chain: append([]string{"AppleARMBacklight"}, base...), planes: 1, id: id.take(),
+			props: vDict{{"IOClass", vStr("AppleARMBacklight")}, {"IOProviderClass", vStr("AppleARMIODevice")},
+				{"IOUserClientClass", vStr("AppleARMBacklightUserClient")}, {"backlight-control", vBool(true)},
+				{"IODisplayParameters", vDict{
+					{"brightness", vDict{{"min", vNum(0)}, {"max", vNum(65536)}, {"value", vNum(32768)}}},
+					{"commit", vDict{{"reg", vNum(0)}}}}}}})
+	}
 	// The platform expert is named after the board and carries the device tree root's model
 	// and compatible; a tree without them is taken for the phone's.
 	model, compatible, board := []byte("iPhone14,7\x00"), []byte("D27AP\x00iPhone14,7\x00AppleARM\x00"), "D27AP"
