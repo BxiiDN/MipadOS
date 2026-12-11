@@ -5,13 +5,8 @@ What is not done or not proven yet, most important first. Upstream's own list is
 
 ## Found in CI
 
-0. **SpringBoard's backlight watchdog on the iPad** ([testing.md](testing.md) §9). In about
-   half the CI boots at the iPad mini's panel, and in every boot at another panel size so far
-   (the Xiaomi Pad 6's 1800 × 2880 included), SpringBoard aborts every minute ("BLS CB_DM
-   watchdog … LCD transitionToDisplayMode:ActiveOn") because CoreBrightness has no display
-   container ("No container for handle Display(id: 1)"); taps then do nothing. Where
-   SpringBoard stays up, a tap opens Settings (§5). A backlight service in the registry
-   gives CoreBrightness its container but makes backboardd fault; not shipped.
+0. **SpringBoard's backlight watchdog on the iPad: fixed in 0.2.0-alpha.2** in CI (testing.md
+   §9): no abort in eight boots. Still to be seen on the tablet.
 
 ## Not yet proven on the Xiaomi Pad 6
 
@@ -24,7 +19,9 @@ What is not done or not proven yet, most important first. Upstream's own list is
    (`libmipadosprobe.so`: seccomp by IP, fixed ranges, MAP_FIXED_NOREPLACE, shared futexes,
    process_vm_readv, descriptor passing, 16 children). CI boots under a 4.19 system-call filter;
    the probe's verdict on the tablet itself is still to be seen.
-3. **Adreno 650: refused on the tablet in v0.1, cause unknown.** The APK carries Turnip
+3. **Adreno 650: refused on the tablet, cause now known** (testing.md §4a): the device's driver
+   is Vulkan 1.1; Turnip lacked only `storageBuffer8BitAccess`, optional from 0.2.0-alpha.2,
+   whose gpu-host command line is also fixed. Earlier text: The APK carries Turnip
    (Mesa 27.0-devel, which lists FD650 over KGSL) and libadrenotools. v0.2 waits 45 s instead
    of 15 for the GPU host, writes which driver each try used and how it ended into
    `gpu-probe.log`, shows those lines on the GPU page, and puts the log in the diagnostic ZIP.

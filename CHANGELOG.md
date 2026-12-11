@@ -3,6 +3,48 @@
 MipadOS's own changes. Upstream iDroid's history is in the git log before the fork point
 (`7e59fc3`, "feat(sensors): motion sensors, device motion and screen rotation…").
 
+## 0.2.0-alpha.2 — SpringBoard's backlight watchdog; the window follows the tablet
+
+From the tablet (0.2.0-alpha.1): the boot stayed on the app's logo, in portrait.
+
+### Boot
+- **SpringBoard no longer stopped by its backlight watchdog** (docs/mipados/testing.md §9). On
+  the iPad, CoreBrightness found no service with `backlight-control`, so every display mode it
+  was asked to set failed ("No container for handle Display(id: 1)"), and SpringBoard's
+  backlight host aborted on its watchdog every minute, in every CI boot at the Xiaomi Pad 6's
+  panel. The iPad mini's backlight is driven by its display coprocessor (its device-tree node
+  names a `dcp-brightness-node`); the framebuffer now carries `backlight-control`
+  (tools/fwprep/registry.go), where the tree has no `core-brightness` node (the iPhone's has
+  one and is left alone). In CI: no SpringBoard abort in any of eight iPad boots across runs
+  48871604772 and 48876687799 (before: every boot at 1800 × 2880); taps open apps.
+- A boot past two minutes without the Home Screen says on the boot screen for how long, how far
+  it got (ikernel's panel; iPadOS's first picture), how often SpringBoard's watchdog stopped
+  it, and where the logs are (the icon's menu → Settings → Share logs). In Indonesian too.
+- Settings → **Restart iPadOS**. Changing the display panel now stops iPadOS too: it kept
+  running while the app was closed, so the new panel never took effect.
+
+### Display
+- The window follows how the tablet is held (Android's rotation lock is respected): the boot
+  screen is upright in landscape. iPadOS's panel stays fixed to the glass and iPadOS turns its
+  own picture by the orientation sensor, as an iPad does. In CI, told landscape by the orientation sensor, iPadOS turned its Home Screen
+  (run 48871604772: read upright only when turned back a quarter).
+
+### GPU (from the tablet's diagnostic ZIP)
+- The device's own driver is Vulkan 1.1.128 (below 1.3). Turnip lacked one item of
+  metal2vulkan's floor, `storageBuffer8BitAccess` (Turnip has it on a7xx only): it is now
+  enabled where offered and not required; the translator keeps 1-byte places in their word
+  without it. Rendering on the Adreno 650 is still to be seen on the tablet.
+- gpu-host's `--mode` came after its socket argument, so gpu-host refused the command line on
+  the iPad, whatever the driver: fixed.
+- ikernel runs with `--log proc`: each process's end and each kill reach the diagnostic ZIP.
+
+### Kernel
+- The tablet's probe passed: VERDICT PASS on Linux 4.19.325 (testing.md §4a).
+
+### Diagnostics
+- `--log missing` shows a found IOKit property's value; CI's `--turn` holds the tablet landscape
+  through the orientation sensor and reads and taps the turned Home Screen.
+
 ## 0.2.0-alpha.1 — first fixes from the Xiaomi Pad 6
 
 What the first install on the tablet showed: the kernel check amber, the GPU check refused,

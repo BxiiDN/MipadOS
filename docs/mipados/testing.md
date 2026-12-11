@@ -126,7 +126,7 @@ Run: Test workflow `local` job, [#48768317621](https://github.com/BxiiDN/MipadOS
 `tests/host/isatest`: RETAB → RET, BLRAA x1 → BLR x1, AUTIA → NOP, BRAAZ x19 → BR x19, each
 emulated first with the right result; the page stays `r-x`; four sites rewritten.
 
-## 9. v0.2: SpringBoard's backlight watchdog on the iPad — FOUND, NOT FIXED
+## 9. v0.2: SpringBoard's backlight watchdog on the iPad — FIXED IN CI (0.2.0-alpha.2)
 
 In about half the boots at the iPad mini's panel (1488 × 2266) and in every boot with another
 panel (1800 × 2880, 744 × 1133: 6 of 6), SpringBoard aborts every minute or so and launchd
@@ -152,9 +152,55 @@ iPhone. What the runs show ([#48820887243](https://github.com/BxiiDN/MipadOS/act
   pointer read inside CoreBrightness (`CoreBrightness + 0xeab20`, #48831079347): its LCD path
   needs something of the backlight this registry does not give yet. The service is not in
   v0.2.0-alpha.1.
-- What this means on the tablet: until it is fixed, touch works only in a boot where SpringBoard
+- **The fix (0.2.0-alpha.2):** the iPad mini's backlight is driven by its display coprocessor
+  (its node names a `dcp-brightness-node`), so `backlight-control` goes on the framebuffer, and
+  only where the tree has no `core-brightness` node (the iPhone's has one; given the property,
+  its backboardd faulted, #48871604772). With it, in
+  [#48871604772](https://github.com/BxiiDN/MipadOS/actions/runs/48871604772) and
+  [#48876687799](https://github.com/BxiiDN/MipadOS/actions/runs/48876687799): eight iPad
+  boots (four at 1800 × 2880, four at 1488 × 2266), no SpringBoard abort, no "No container" in
+  backboardd's log; Settings opened by a tap in four, and in the other four the harness's taps
+  opened other apps (Camera, Calendar, the News widget) while the Home Screen was still settling.
+  The iPhone opened Settings with the corrected rule.
+- Before the fix, on the tablet: touch worked only in a boot where SpringBoard
   stays up. Where the Home Screen does not respond, restarting the app (or Settings → Display →
   the iPad mini's panel, the one that passed in CI) is the workaround to try.
+
+## 10. iPadOS turned by the orientation sensor — VERIFIED in CI (no tablet)
+
+`tools/ci_panel.py --turn` sends the orientation sensor's sample the app sends when the tablet
+is held landscape. [#48871604772](https://github.com/BxiiDN/MipadOS/actions/runs/48871604772),
+`ipad-pad6` and `ipad`: after UIDeviceOrientation 3, the frame read upright only when turned a
+quarter (13 Home Screen labels, against 0 unturned): iPadOS laid its Home Screen out in
+landscape on the panel, which stays fixed to the glass. backboardd logged `Set BrightnessSystem
+property:CBUIOrientation to:4 … from portrait to landscapeLeft`. The system asks for the
+orientation sensor itself (`SENSOR_RATES {5: 1, 4: 16667}`). A tap in landscape opening an app
+is not proven yet (the test's tap went with orientation 4, which had not turned the picture
+within 25 s).
+
+## 4a. On the Xiaomi Pad 6: v0.2.0-alpha.1's diagnostic ZIP (2026-12-12) — FIRST DEVICE EVIDENCE
+
+From the user's tablet (23043RP34C, HyperOS 4, Android 17 / API 37, Linux
+4.19.325-cip135-st19-pipa-hyperos4-perf+), Settings → Share logs:
+
+- **Kernel probe: VERDICT PASS** (`host-probe.txt`). Every required check passed: LSE, the
+  counter, seccomp trapping by instruction pointer, the guest's fixed ranges (8–64 GiB and the
+  shared cache at 0x180000000), MAP_FIXED_NOREPLACE, a memfd with shared futexes across fork,
+  process_vm_readv, a pipe end handed over with SCM_RIGHTS over an abstract socket, 16
+  children, prctl names. `pidfd_getfd` is missing (ENOSYS) as expected; the SCM_RIGHTS fallback
+  is what passes. HWCAP: atomics, lrcpc, asimddp; no ilrcpc, jscvt, paca, pacg.
+- **GPU refused, both drivers, for named reasons** (`gpu-probe.log`):
+  - the device's own Vulkan driver: Vulkan 1.1.128, below metal2vulkan's 1.3;
+  - Turnip (Mesa 27.0-devel, KGSL): one item below the floor,
+    `VkPhysicalDeviceVulkan12Features.storageBuffer8BitAccess` (Turnip offers it on a7xx
+    only). 0.2.0-alpha.2 makes it optional: the translator keeps 1-byte places in their word
+    without it.
+- `gpu-host.log`: gpu-host's usage text, once a try: the app put `--mode` after the socket
+  argument, so even a GPU that passed the probe would not have started (fixed in 0.2.0-alpha.2).
+- `display.txt`: the screen's natural orientation is portrait, 1800 × 2880, 309 ppi. At the
+  time of the ZIP the user had chosen the iPad mini's panel (1488 × 2266).
+- `ikernel.log` held only the battery line: the app ran ikernel without process logs. From
+  0.2.0-alpha.2 it runs with `--log proc`.
 
 ## 4. On the Xiaomi Pad 6 — NOT YET RUN
 
