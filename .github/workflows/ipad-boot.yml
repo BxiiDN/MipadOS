@@ -162,11 +162,31 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Crash reports
         if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           python3 tests/compat/crash_summary.py "$L/root" 'SpringBoard' 3 || true
-          python3 tests/compat/crash_summary.py "$L/root" '.' 6 | sed -n '/^====/,$p' | head -150 || true
-          echo "--- ikernel on SpringBoard's ends"
-          grep -aiE 'SpringBoard.*(signal|exit|killed|abort|fatal)|(signal|exit|killed).*SpringBoard' "$L/boot.log" | sort | uniq -c | sort -rn | head -20 || true
+          echo "--- ikernel's report of each guest breakpoint or fault (registers, frames, crash messages)"
+          grep -anE 'ikernel: guest (breakpoint|fault|segmentation|bus|illegal)' "$L/boot.log" | grep -aE 'SpringBoard|Games' | head -4 \
+            | while IFS=: read -r n _; do sed -n "${n},$((n + 45))p" "$L/boot.log" | grep -avE '^(bsd|mach|mig|iokit) ' | head -40; echo; done || true
+          echo "--- every SpringBoard ending launchd and runningboardd mention"
+          grep -aE 'com\.apple\.SpringBoard|SpringBoard\[' "$L/boot.log" | grep -aiE 'exit|exited|kill|terminat|crash|watchdog|jetsam|signal|reason' \
+            | cut -c1-400 | sed -E 's/[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]+//' | sort | uniq -c | sort -rn | head -30 || true
+          echo "--- fatal messages"
+          grep -aE 'Fatal error|Assertion failed|BUG IN|precondition|Unexpectedly found nil|_os_crash|NSInternalInconsistency|Terminating app|uncaught exception' "$L/boot.log" | cut -c1-500 | sort | uniq -c | sort -rn | head -20 || true
+          echo "--- symbols (ipsw dyld a2s on the installed shared cache)"
+          C=$(find "$L/root" -name dyld_shared_cache_arm64e -type f 2>/dev/null | head -1)
+          echo "cache: $C"
+          mkdir -p /tmp/ipsw && gh release download -R blacktop/ipsw -p 'ipsw_*_linux_arm64.tar.gz' -D /tmp/ipsw/dl \
+            && tar -xzf /tmp/ipsw/dl/*.tar.gz -C /tmp/ipsw && I=$(find /tmp/ipsw -type f -name ipsw | head -1) || I=
+          if [ -n "$C" ] && [ -n "$I" ]; then
+            grep -anE 'ikernel: guest (breakpoint|fault)' "$L/boot.log" | grep -aE 'SpringBoard|Games' | head -2 \
+              | while IFS=: read -r n _; do sed -n "${n},$((n + 45))p" "$L/boot.log"; done \
+              | grep -aoE '(pc|lr|frame +[0-9]+) 0x1[0-9a-f]{8}' | awk '{print $NF}' | awk '!s[$0]++' | head -30 \
+              | while read -r a; do printf '%s  ' "$a"; "$I" dyld a2s "$C" "$a" 2>&1 | tail -1 | cut -c1-300; done
+            PC=$(grep -aE 'ikernel: guest breakpoint.*SpringBoard' "$L/boot.log" | head -1 | grep -oE 'pc 0x[0-9a-f]+' | cut -c4-)
+            [ -n "$PC" ] && "$I" dyld disass "$C" --vaddr "$(printf '0x%x' $((PC - 0x60)))" --count 40 2>&1 | tail -42 || true
+          fi
       - name: Log
         if: always()
         run: |
