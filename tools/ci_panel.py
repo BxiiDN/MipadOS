@@ -95,6 +95,60 @@ def swipe(s, x1, y1, x2, y2, dur=0.35):
     panel.touch(s, 2, x2, y2)
 
 
+# The ways a touch's panel point (u, v) can be read: the four turns and their mirrors.
+TRANSFORMS = [
+    ("identity", lambda u, v: (u, v)),
+    ("turn90", lambda u, v: (1 - v, u)),
+    ("turn180", lambda u, v: (1 - u, 1 - v)),
+    ("turn270", lambda u, v: (v, 1 - u)),
+    ("transpose", lambda u, v: (v, u)),
+    ("mirror-x", lambda u, v: (1 - u, v)),
+    ("mirror-y", lambda u, v: (u, 1 - v)),
+    ("anti-transpose", lambda u, v: (1 - v, 1 - u)),
+]
+
+
+def tap_at(s, x, y):
+    panel.touch(s, 0, x, y)
+    time.sleep(0.08)
+    panel.touch(s, 2, x, y)
+
+
+def settings_open(words):
+    return len({t.lower().strip(".,:") for t, *_ in words} & SETTINGS_WORDS) >= 2
+
+
+def tap_search(s, frames, words, label, out):
+    """Taps the label's icon through each transform; the first after which the app's page is read
+    is the one the system reads touches in."""
+    with frames.cond:
+        w, h = frames.last[0], frames.last[1]
+    spot = None
+    for t, x, y, bw, bh, conf in words:
+        if t.lower().strip(".,:") == label.lower():
+            spot = ((x + bw / 2) / w, max(0.0, (y - 2.2 * bh) / h))
+    if not spot:
+        print(f"no '{label}' found by OCR")
+        return None
+    for name, f in TRANSFORMS:
+        x, y = f(*spot)
+        print(f"tap search: {name}: the icon at {spot[0]:.3f},{spot[1]:.3f} sent as {x:.3f},{y:.3f}")
+        tap_at(s, x, y)
+        for k in range(5):
+            time.sleep(10)
+            seen = report(f"after {name} +{10 * (k + 1)}s", os.path.join(out, f"search-{name}-{k}.png"), frames)
+            if settings_open(seen):
+                print(f"TRANSFORM {name} opened {label}")
+                return name, f
+        # Whatever it opened instead: back to the Home Screen, through the same transform's bottom edge.
+        bx0, by0 = f(0.5, 0.995)
+        bx1, by1 = f(0.5, 0.55)
+        swipe(s, bx0, by0, bx1, by1)
+        time.sleep(8)
+    print("TRANSFORM none opened " + label)
+    return None
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("out")
@@ -103,6 +157,9 @@ def main():
     ap.add_argument("--home-file", required=True)
     ap.add_argument("--tap", default="Settings")
     ap.add_argument("--port", type=int, default=27042)
+    ap.add_argument("--tap-search", action="store_true",
+                    help="tap the label's icon through each turn and mirror of the panel's axes, to find the one "
+                         "the system reads touches in")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     start = time.time()
@@ -146,7 +203,21 @@ def main():
     words = report("home", os.path.join(a.out, "home.png"), frames)
     result["home"] = bool(words)
     result["home"] = any(t.lower().strip(".,:") == a.tap.lower() for t, *_ in words)
-    if tap_label(s, frames, words, a.tap):
+    if a.tap_search:
+        found = tap_search(s, frames, words, a.tap, a.out)
+        result["opened"] = found is not None
+        if found:
+            name, f = found
+            bx0, by0 = f(0.5, 0.995)
+            bx1, by1 = f(0.5, 0.55)
+            swipe(s, bx0, by0, bx1, by1)
+            for k in range(6):
+                time.sleep(10)
+                back = report(f"after swipe home +{10 * (k + 1)}s", os.path.join(a.out, f"home-again-{k}.png"), frames)
+                if any(t.lower().strip(".,:") == a.tap.lower() for t, *_ in back) and not settings_open(back):
+                    result["back"] = True
+                    break
+    elif tap_label(s, frames, words, a.tap):
         # Opened only if the app's own page can be read: on a CPU an app's first launch takes
         # a while, so it is looked for for two minutes.
         for k in range(12):
