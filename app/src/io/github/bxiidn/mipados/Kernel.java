@@ -157,6 +157,24 @@ final class Kernel {
         return null;
     }
 
+    /** MipadOS: how many lines of the end of ikernel.log (its last 4 MB) contain `what`. */
+    static int count(Context c, String what) {
+        File log = new File(home(c), "ikernel.log");
+        final int tail = 4 * 1024 * 1024;
+        int n = 0;
+        try (java.io.RandomAccessFile f = new java.io.RandomAccessFile(log, "r")) {
+            long from = Math.max(0, f.length() - tail);
+            f.seek(from);
+            byte[] b = new byte[(int) (f.length() - from)];
+            f.readFully(b);
+            String text = new String(b, java.nio.charset.StandardCharsets.ISO_8859_1);
+            for (int at = text.indexOf(what); at >= 0; at = text.indexOf(what, at + what.length())) ++n;
+        } catch (IOException e) {
+            Log.w(TAG, "cannot read the end of " + log, e);
+        }
+        return n;
+    }
+
     private static String shorten(String line) {
         return line.length() > 200 ? line.substring(0, 200) : line;
     }

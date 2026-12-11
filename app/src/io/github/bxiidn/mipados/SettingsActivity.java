@@ -155,10 +155,14 @@ public final class SettingsActivity extends Activity {
                     getString(screen ? R.string.settings_display_screen : R.string.settings_display_native, p[0], p[1]),
                     v -> {
                         PanelChoice.set(this, home, screen ? PanelChoice.Mode.NATIVE : PanelChoice.Mode.SCREEN);
-                        android.widget.Toast.makeText(this, R.string.settings_display_next_boot,
-                                android.widget.Toast.LENGTH_LONG).show();
+                        // MipadOS: iPadOS keeps running when the app closes, so "the next boot"
+                        // would never come: it stops now and starts with the new panel when the
+                        // app is opened.
+                        stopIpados(R.string.settings_display_next_boot);
                         go(Page.MAIN);
                     });
+            row(g, getString(R.string.settings_restart), getString(R.string.settings_restart_detail),
+                    v -> stopIpados(R.string.settings_restart_done));
         }
         if (Device.current(this) == Device.WATCH) {
             // On a wrist by default: a watch on its charger shows Nightstand mode when left alone.
@@ -308,6 +312,12 @@ public final class SettingsActivity extends Activity {
             }
             if (newer != null) UpdateCheck.offer(this, newer, false);
         });
+    }
+
+    /** MipadOS: iPadOS stopped (all of ikernel's processes); the app's next start boots it. */
+    private void stopIpados(int said) {
+        new Thread(Kernel::shutdown, "stop-ipados").start();
+        android.widget.Toast.makeText(this, said, android.widget.Toast.LENGTH_LONG).show();
     }
 
     /** The logs in an archive (LogShare), made on a thread of its own, then the share sheet. */

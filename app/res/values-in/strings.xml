@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- MipadOS: Indonesian for the boot screen's status; the rest falls back to English. -->
+<resources>
+    <string name="status_slow">Masih memulai (%1$d menit)</string>
+    <string name="status_slow_no_panel">layar ikernel belum menjawab</string>
+    <string name="status_slow_no_picture">belum ada gambar dari iPadOS</string>
+    <string name="status_slow_no_home">Home Screen belum muncul</string>
+    <string name="status_slow_springboard">SpringBoard dihentikan %1$d kali oleh watchdog lampu layarnya (masalah yang sudah diketahui): coba Settings → Display → panel iPad mini, lalu buka ulang aplikasi.</string>
+    <string name="status_slow_logs">Log: tahan ikon MipadOS → Settings → Share logs.</string>
+    <string name="settings_restart">Mulai ulang iPadOS</string>
+    <string name="settings_restart_detail">Menghentikan iPadOS; dimulai lagi saat MipadOS dibuka</string>
+    <string name="settings_restart_done">iPadOS dihentikan. Buka MipadOS untuk memulainya lagi.</string>
+    <string name="settings_display_next_boot">iPadOS dihentikan; buka MipadOS untuk memulainya dengan panel ini.</string>
+</resources>

@@ -175,11 +175,20 @@
     <string name="settings_display">Display</string>
     <string name="settings_display_native">iPad mini panel, %1$d × %2$d (tap for this screen\'s shape)</string>
     <string name="settings_display_screen">This screen\'s shape, %1$d × %2$d, experimental (tap for the iPad mini panel)</string>
-    <string name="settings_display_next_boot">Takes effect at the next start of iPadOS</string>
+    <string name="settings_display_next_boot">iPadOS stopped: open MipadOS to start it with this panel.</string>
     <!-- MipadOS: the host probe (HostProbe.java). -->
     <string name="device_kernel_probing">%1$s: trying what MipadOS needs of it…</string>
     <string name="device_kernel_probe_ok">%1$s: everything MipadOS needs of it works (tried on this device).</string>
     <string name="device_kernel_probe_ok_fallbacks">%1$s: everything MipadOS needs of it works (tried on this device). Done another way here: %2$s.</string>
     <string name="device_kernel_probe_bad">%1$s: these failed on this device: %2$s. Settings → Share logs has the details.</string>
     <string name="gpu_why">Why, in the GPU host\'s own words:</string>
+    <string name="status_slow">Still starting (%1$d min)</string>
+    <string name="status_slow_no_panel">ikernel\'s panel has not answered</string>
+    <string name="status_slow_no_picture">no picture from iPadOS yet</string>
+    <string name="status_slow_no_home">no Home Screen yet</string>
+    <string name="status_slow_springboard">SpringBoard was stopped %1$d times by its backlight watchdog (a known issue): try Settings → Display → iPad mini panel, then reopen the app.</string>
+    <string name="status_slow_logs">Logs: touch and hold the MipadOS icon → Settings → Share logs.</string>
+    <string name="settings_restart">Restart iPadOS</string>
+    <string name="settings_restart_detail">Stops iPadOS; it starts again when you open MipadOS</string>
+    <string name="settings_restart_done">iPadOS stopped. Open MipadOS to start it again.</string>
 </resources>

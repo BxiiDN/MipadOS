@@ -713,6 +713,25 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
     }
 
     /** iOS is on the panel, to take a back gesture. */
+    /**
+     * MipadOS: where a boot that takes long has got to, for the boot screen: whether ikernel's
+     * panel answers, and whether iPadOS has drawn anything yet.
+     */
+    int[] bootStage() {
+        synchronized (lock) {
+            long frames = DisplayLink.frames() + linkFrames;
+            return new int[] {connected ? 1 : 0, (int) Math.min(Integer.MAX_VALUE, frames)};
+        }
+    }
+
+    /** MipadOS: the display turned (Android follows the tablet): the panel stays on the glass. */
+    void rotated() {
+        if (getWidth() == 0) return;
+        layoutScreen(getWidth(), getHeight());
+        placeLayer();
+        draw();
+    }
+
     boolean showsIos() {
         if (link == null || !panelOn || waking) return false;
         synchronized (lock) {

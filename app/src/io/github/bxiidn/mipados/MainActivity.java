@@ -60,13 +60,16 @@ public final class MainActivity extends Activity {
             finish();
             return;
         }
-        // MipadOS: an iPad's panel is fixed to the glass (PanelTurn) and iPadOS turns its own
-        // picture by the motion sensors, so the window keeps the screen's natural orientation:
-        // no rotation of Android's, and no letterbox of a portrait-only app on landscape glass.
-        // A phone's or a watch's stays upright, as upstream's.
+        // MipadOS: the window follows the tablet as it is held (unless rotation is locked in
+        // Android's quick settings), so what the app draws itself - the boot screen, its
+        // status - is upright in landscape and in portrait. iPadOS's panel stays fixed to the
+        // glass (PanelTurn: the window's turn is taken back) and iPadOS turns its own picture
+        // by the orientation sensor, as an iPad does. A phone's or a watch's stays upright, as
+        // upstream's.
         setRequestedOrientation(Device.current(this) == Device.IPAD
-                ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_NOSENSOR
+                ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_USER
                 : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+        if (Device.current(this) == Device.IPAD) followRotation();
         BatteryLink.start(this);  // the phone's battery, for the iOS running here
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         // The whole screen, under the system bars and around a camera cutout, as the
@@ -95,6 +98,27 @@ public final class MainActivity extends Activity {
     protected void onNewIntent(android.content.Intent intent) {
         super.onNewIntent(intent);
         Installer.handle(this, intent);
+    }
+
+    /**
+     * A turn of the display, including a half turn (landscape to the other landscape), which
+     * changes no size and so reaches neither surfaceChanged nor onConfigurationChanged.
+     */
+    private void followRotation() {
+        android.hardware.display.DisplayManager dm = getSystemService(android.hardware.display.DisplayManager.class);
+        if (dm == null) return;
+        dm.registerDisplayListener(new android.hardware.display.DisplayManager.DisplayListener() {
+            private int last = -1;
+            @Override public void onDisplayAdded(int id) { }
+            @Override public void onDisplayRemoved(int id) { }
+            @Override public void onDisplayChanged(int id) {
+                if (id != android.view.Display.DEFAULT_DISPLAY || panel == null) return;
+                int r = PanelTurn.displayRotation(MainActivity.this);
+                if (r == last) return;
+                last = r;
+                panel.post(panel::rotated);
+            }
+        }, new android.os.Handler(android.os.Looper.getMainLooper()));
     }
 
     /** A back with no gesture to follow: nothing on iOS; with no iOS on the panel, out of the app. */
@@ -303,9 +327,17 @@ public final class MainActivity extends Activity {
         if (bootWatch != null && bootWatch.isAlive() && bootWatched == boot) return;
         bootWatched = boot;
         bootWatch = new Thread(() -> {
-            for (int i = 0; i < 150; i++) {
+            final long start = android.os.SystemClock.uptimeMillis();
+            // MipadOS: half an hour, not five minutes: a boot that neither ends nor shows the
+            // Home Screen says where it is (slowBoot), rather than the logo alone.
+            for (int i = 0; i < 900; i++) {
                 android.os.SystemClock.sleep(2000);
-                if (!Kernel.ended()) continue;
+                if (!Kernel.ended()) {
+                    long waited = android.os.SystemClock.uptimeMillis() - start;
+                    if (waited >= 120_000 && i % 5 == 0 && !panel.showsIos())
+                        Kernel.report(boot, () -> slowBoot(app, waited));
+                    continue;
+                }
                 String why = Kernel.why(app);
                 Kernel.report(boot, () -> panel.showFailure(  // unless a later boot took over
                         Device.current(app).words(app.getString(R.string.status_failed)).toString(),
@@ -314,6 +346,24 @@ public final class MainActivity extends Activity {
             }
         }, "boot-watch");
         bootWatch.start();
+    }
+
+    /**
+     * MipadOS: a boot past two minutes without the Home Screen. The screen says for how long,
+     * how far it got (ikernel's panel; iPadOS's first picture), what the log knows of it
+     * (SpringBoard taken down by its backlight watchdog, docs/mipados/known-issues.md 0), and
+     * where its logs are: the app icon's menu, Settings, Share logs.
+     */
+    private void slowBoot(android.content.Context app, long waited) {
+        int[] stage = panel.bootStage();
+        int minutes = (int) (waited / 60_000);
+        String where = stage[0] == 0 ? app.getString(R.string.status_slow_no_panel)
+                : stage[1] == 0 ? app.getString(R.string.status_slow_no_picture)
+                : app.getString(R.string.status_slow_no_home);
+        int watchdogs = Kernel.count(app, "BLS CB_DM watchdog");
+        String detail = (watchdogs > 0 ? app.getString(R.string.status_slow_springboard, watchdogs) + " " : "")
+                + app.getString(R.string.status_slow_logs);
+        panel.setStatus(app.getString(R.string.status_slow, minutes) + " · " + where, detail);
     }
 
     private final android.os.Handler volumeHandler = new android.os.Handler(android.os.Looper.getMainLooper());
