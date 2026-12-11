@@ -70,11 +70,28 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # Run 48790773876 and 48793633736: the iPad's tap opened Settings, and SpringBoard ran
+          # once, as on the iPhone; the runs before saw it start again every minute. Three alike,
+          # to see whether it holds, and how SpringBoard ends where it does not.
           - system: ipad
             device: iPad14,1
             ipsw: https://updates.cdn-apple.com/2026FallFCS/3817acb0-03ca-45b0-9e74-e37622c5d7a6/iPad_Fall_2021_27.2.1_24B156_Restore.ipsw
+            restart: true
+            log: "input,missing,proc"
+          - system: ipad-again
+            device: iPad14,1
+            ipsw: https://updates.cdn-apple.com/2026FallFCS/3817acb0-03ca-45b0-9e74-e37622c5d7a6/iPad_Fall_2021_27.2.1_24B156_Restore.ipsw
             restart: false
-            # SpringBoard restarts every minute or so on the iPad (run 48779317503): why.
+            log: "input,missing,proc"
+          # As the Xiaomi Pad 6 runs it: Linux 4.19's system calls only (tests/compat/kernel419),
+          # the shared cache prepared for a processor without PAuth, and its own panel in portrait
+          # (1800 x 2880 at 309 ppi, PanelChoice.java's SCREEN).
+          - system: ipad-pad6
+            device: iPad14,1
+            ipsw: https://updates.cdn-apple.com/2026FallFCS/3817acb0-03ca-45b0-9e74-e37622c5d7a6/iPad_Fall_2021_27.2.1_24B156_Restore.ipsw
+            restart: false
+            as_tablet: true
+            panel: "1800 2880 309"
             log: "input,missing,proc"
     env:
       L: ${{ github.workspace }}/work/local
