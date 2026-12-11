@@ -70,19 +70,28 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Not the panel's size either (run 48816188109: 744 x 1133 aborted twice, 1488 x 2266
-          # did not). The backlight's own words, from both sides: backboardd's and SpringBoard's
-          # os_log, two boots.
+          # Run 48820887243: CoreBrightness in backboardd has no container for the display ("No
+          # container for handle Display(id: 1)"), so the DisplayMode SpringBoard's backlight
+          # host sets fails and its transition to ActiveOn never ends. The registry now carries
+          # the LCD's backlight service (tools/fwprep/registry.go). Two boots with backboardd's
+          # os_log, one as the Xiaomi Pad 6 runs it.
           - system: ipad
             device: iPad14,1
             ipsw: https://updates.cdn-apple.com/2026FallFCS/3817acb0-03ca-45b0-9e74-e37622c5d7a6/iPad_Fall_2021_27.2.1_24B156_Restore.ipsw
             restart: false
-            log: "input,missing,proc,trap --only backboardd,SpringBoard --guest-env OS_ACTIVITY_DT_MODE=1"
+            log: "input,missing,proc,trap --only backboardd --guest-env OS_ACTIVITY_DT_MODE=1"
           - system: ipad-again
             device: iPad14,1
             ipsw: https://updates.cdn-apple.com/2026FallFCS/3817acb0-03ca-45b0-9e74-e37622c5d7a6/iPad_Fall_2021_27.2.1_24B156_Restore.ipsw
             restart: false
-            log: "input,missing,proc,trap --only backboardd,SpringBoard --guest-env OS_ACTIVITY_DT_MODE=1"
+            log: "input,missing,proc,trap --only backboardd --guest-env OS_ACTIVITY_DT_MODE=1"
+          - system: ipad-pad6
+            device: iPad14,1
+            ipsw: https://updates.cdn-apple.com/2026FallFCS/3817acb0-03ca-45b0-9e74-e37622c5d7a6/iPad_Fall_2021_27.2.1_24B156_Restore.ipsw
+            restart: false
+            log: "input,missing,proc"
+            as_tablet: true
+            panel: "1800 2880 309"
     env:
       L: ${{ github.workspace }}/work/local
       MINUTES: ${{ inputs.minutes || '20' }}
