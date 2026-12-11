@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="dev.idroid.panel">
+    package="io.github.bxiidn.mipados">
     <!-- No versionCode or versionName here: scripts/build-apk.sh takes them from git. -->
 
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="33" />
@@ -18,7 +18,7 @@
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <application
-        android:label="iDroid"
+        android:label="MipadOS"
         android:icon="@mipmap/ic_launcher"
         android:allowBackup="false"
         android:extractNativeLibs="true"
@@ -43,7 +43,7 @@
             android:exported="false"
             android:label="@string/settings_title"
             android:theme="@android:style/Theme.Material.NoActionBar"
-            android:taskAffinity="dev.idroid.panel.settings"
+            android:taskAffinity="io.github.bxiidn.mipados.settings"
             android:screenOrientation="portrait" />
         <activity
             android:name=".SetupActivity"
@@ -53,7 +53,7 @@
         <!-- The logs' archives, to the app they are shared with (LogShare). -->
         <provider
             android:name=".LogProvider"
-            android:authorities="dev.idroid.panel.logs"
+            android:authorities="io.github.bxiidn.mipados.logs"
             android:exported="false"
             android:grantUriPermissions="true" />
         <service

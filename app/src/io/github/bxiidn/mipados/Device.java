@@ -30,10 +30,10 @@ enum Device {
     IPAD("iPad14,1", "iPad mini", "iPadOS", "27.2.1", "24B156", "ipad",
             "https://updates.cdn-apple.com/2026FallFCS/3817acb0-03ca-45b0-9e74-e37622c5d7a6/"
                     + "iPad_Fall_2021_27.2.1_24B156_Restore.ipsw",
-            IPAD_IPSW_SIZE,
+            11076975641L,
             new String[] {"Firmware/all_flash/DeviceTree.j310ap.im4p", "141-09336-234.dmg.aea", "141-10472-224.dmg.aea"},
-            new long[] {IPAD_DT_PACKED, IPAD_CRYPTEX_SIZE, IPAD_SYSTEM_SIZE},
-            new long[] {14_487_942_246L, 7_641_786_443L, 1_500_000_000L, 10_000_000L, 300_000_000L},
+            new long[] {40094L, 2415919104L, 8053063680L},
+            new long[] {14_000_000_000L, 7_641_786_443L, 1_500_000_000L, 10_000_000L, 300_000_000L},
             50_000_000_000L, 1488f / 2266f, 1488),
     PHONE("iPhone14,7", "iPhone 14", "iOS", "27.2.1", "24B156", null,
             "https://updates.cdn-apple.com/2026FallFCS/c88fcdd7-5c0b-4f57-81f3-42fc081327fc/"

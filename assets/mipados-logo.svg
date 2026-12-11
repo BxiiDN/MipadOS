@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Written by tools/gen_logo.py: MipadOS's picture. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect width="512" height="512" rx="112" fill="#1C1C1E"/>
+  <g transform="translate(256 256) scale(1.7067)">
+    <path d="M-81,-63.5L81,-63.5A26,26 0 0 1 107,-37.5L107,37.5A26,26 0 0 1 81,63.5L-81,63.5A26,26 0 0 1 -107,37.5L-107,-37.5A26,26 0 0 1 -81,-63.5Z" fill="none" stroke="#F5F5F7" stroke-width="18" stroke-linejoin="round"/>
+    <path d="M-80,-48L-26,-48A10,10 0 0 1 -16,-38L-16,38A10,10 0 0 1 -26,48L-80,48A10,10 0 0 1 -90,38L-90,-38A10,10 0 0 1 -80,-48Z" fill="#2F7BFF"/>
+    <path d="M8,-48L80,-48A10,10 0 0 1 90,-38L90,38A10,10 0 0 1 80,48L8,48A10,10 0 0 1 -2,38L-2,-38A10,10 0 0 1 8,-48Z" fill="#F5F5F7" fill-opacity="0.92"/>
+  </g>
+</svg>
