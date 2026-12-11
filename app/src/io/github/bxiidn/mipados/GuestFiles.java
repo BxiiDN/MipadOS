@@ -37,6 +37,8 @@ final class GuestFiles {
             registry(c, root);
             return;
         }
+        // MipadOS: the panel iPadOS is told of, as the display setting says (the screen's own).
+        if (Device.current(c) == Device.IPAD) PanelChoice.apply(c, root.getParentFile());
         copy(c, "assets/audio/iDroidAudio.driver/", new File(root, "Library/Audio/Plug-Ins/HAL/iDroidAudio.driver"));
         copy(c, "assets/daemons/", new File(root, "usr/libexec"));
         daemonJobs(c, root);
