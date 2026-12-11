@@ -174,9 +174,17 @@ is held landscape. [#48871604772](https://github.com/BxiiDN/MipadOS/actions/runs
 quarter (13 Home Screen labels, against 0 unturned): iPadOS laid its Home Screen out in
 landscape on the panel, which stays fixed to the glass. backboardd logged `Set BrightnessSystem
 property:CBUIOrientation to:4 … from portrait to landscapeLeft`. The system asks for the
-orientation sensor itself (`SENSOR_RATES {5: 1, 4: 16667}`). A tap in landscape opening an app
-is not proven yet (the test's tap went with orientation 4, which had not turned the picture
-within 25 s).
+orientation sensor itself (`SENSOR_RATES {5: 1, 4: 16667}`). In [#48896060319](https://github.com/BxiiDN/MipadOS/actions/runs/48896060319) (`ipad-pad6`:
+Linux 4.19's system calls, the shared cache without PAuth, 1800 × 2880) a tap on Settings in the
+landscape Home Screen, its point turned back into the panel's, opened Settings (its page read
+40 s later: Accessibility, Airplane, Battery, Bluetooth, General, Wi-Fi), on the CPU, with no
+SpringBoard abort.
+
+In the same run the boot after `/sbin/mount` goes on, in order: `init_data_protection`,
+`mobile_obliterator`, `mount` again (`apfs_boot_util`), `MSUEarlyBootTask`,
+`MobileAssetEarlyBootTask`, `cc_fips_test`, `keybagd`, `usermanagerd`, … each spawned suspended and
+continued by launchd. On the tablet (0.2.0-alpha.2) launchd continued nothing after the first
+`mount`: it stops there, before `init_data_protection` (§4b).
 
 ## 4b. On the Xiaomi Pad 6: 0.2.0-alpha.2's diagnostic ZIP (2026-12-12 06:27) — boot stops after mount
 
