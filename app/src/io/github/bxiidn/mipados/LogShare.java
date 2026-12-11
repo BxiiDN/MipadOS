@@ -49,6 +49,9 @@ final class LogShare {
         File home = Kernel.home(c);
         try (ZipOutputStream out = new ZipOutputStream(new FileOutputStream(zip))) {
             text(out, "device.txt", "Collected " + new Date() + "\n\n" + SettingsActivity.device(c) + "\n" + listing(home));
+            // MipadOS: what is running, and where each guest thread is (before ikernel.log is
+            // read: the dump goes into it).
+            text(out, "mipados/processes.txt", processes(true));
             for (String name : LOGS) tail(out, name, new File(home, name), LOG_TAIL);
             for (String name : SETTINGS) tail(out, name, new File(home, name), LOG_TAIL);
             logcat(out);
@@ -56,6 +59,67 @@ final class LogShare {
             mipados(c, out, home);
         }
         return zip;
+    }
+
+    /**
+     * MipadOS: iPadOS's processes as they are now (each is a Linux process running ikernel,
+     * named after its program): pid, name, state, where the kernel holds it, CPU time. With
+     * `dump`, each is sent ikernel's dump signal (kDumpSignal, SIGPWR: every guest thread's pc
+     * and frames go into ikernel.log; a process stops for a moment), and the log is given time.
+     * A boot that stops says which program it waits in.
+     */
+    static String processes(boolean dump) {
+        StringBuilder b = new StringBuilder("pid name state wchan utime+stime(ticks)\n");
+        java.util.List<Integer> pids = new java.util.ArrayList<>();
+        File[] entries = new File("/proc").listFiles();
+        if (entries != null) {
+            for (File e : entries) {
+                int pid;
+                try {
+                    pid = Integer.parseInt(e.getName());
+                } catch (NumberFormatException x) {
+                    continue;
+                }
+                try {
+                    if (!android.system.Os.readlink("/proc/" + pid + "/exe").endsWith("/libikernel.so")) continue;
+                } catch (android.system.ErrnoException x) {
+                    continue;
+                }
+                String stat = first(new File("/proc/" + pid + "/stat"));
+                String state = "?", cpu = "?";
+                int close = stat.lastIndexOf(')');
+                if (close > 0) {
+                    String[] f = stat.substring(close + 2).split(" ");
+                    if (f.length > 13) {
+                        state = f[0];
+                        try { cpu = String.valueOf(Long.parseLong(f[11]) + Long.parseLong(f[12])); }
+                        catch (NumberFormatException x) { /* as read */ }
+                    }
+                }
+                b.append(pid).append(' ').append(first(new File("/proc/" + pid + "/comm")).trim()).append(' ')
+                        .append(state).append(' ').append(first(new File("/proc/" + pid + "/wchan")).trim())
+                        .append(' ').append(cpu).append('\n');
+                pids.add(pid);
+            }
+        }
+        b.append(pids.size()).append(" processes\n");
+        if (dump && !pids.isEmpty()) {
+            for (int pid : pids) {
+                try { android.system.Os.kill(pid, 30); } catch (android.system.ErrnoException x) { /* gone */ }
+            }
+            android.os.SystemClock.sleep(5000);
+            b.append("dump signal sent to each: their threads are in ikernel.log\n");
+        }
+        return b.toString();
+    }
+
+    private static String first(File f) {
+        try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.FileReader(f))) {
+            String line = r.readLine();
+            return line != null ? line : "";
+        } catch (IOException e) {
+            return "";
+        }
     }
 
     /**

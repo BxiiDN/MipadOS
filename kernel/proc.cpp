@@ -274,6 +274,9 @@ void exec_image(const char* path_in, const char* const* argv_in, const char* con
   }
 
   ILOG(kLoad, "exec %s: fd0 %s", path_buf, fcntl(0, F_GETFD) >= 0 ? "open" : "closed");
+  // MipadOS: every program a boot starts, with its pid (host and guest), so that a boot that
+  // stops says how far it got: the last ones started and not ended.
+  ILOG(kProc, "proc: pid %d (host %d) runs %s", self().pid, static_cast<int>(getpid()), path_buf);
   iosurface::reset();
   gpu::reset();
   loader::reset_and_map_shared_cache(loader::shared_cache_dir());

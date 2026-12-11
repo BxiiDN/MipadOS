@@ -361,9 +361,11 @@ public final class MainActivity extends Activity {
                 : stage[1] == 0 ? app.getString(R.string.status_slow_no_picture)
                 : app.getString(R.string.status_slow_no_home);
         int watchdogs = Kernel.count(app, "BLS CB_DM watchdog");
-        String detail = (watchdogs > 0 ? app.getString(R.string.status_slow_springboard, watchdogs) + " " : "")
+        // The status line is large type: the time alone. The rest is the detail's, which wraps.
+        String detail = where + ". "
+                + (watchdogs > 0 ? app.getString(R.string.status_slow_springboard, watchdogs) + " " : "")
                 + app.getString(R.string.status_slow_logs);
-        panel.setStatus(app.getString(R.string.status_slow, minutes) + " · " + where, detail);
+        panel.setStatus(app.getString(R.string.status_slow, minutes), detail);
     }
 
     private final android.os.Handler volumeHandler = new android.os.Handler(android.os.Looper.getMainLooper());

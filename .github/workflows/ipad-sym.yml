@@ -1,0 +1,70 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Names guest addresses from a diagnostic ZIP (ikernel's dump of every guest thread: pc, lr,
+# frames) against iPadOS 27.2.1's shared cache for iPad14,1: the cache is taken from Apple's IPSW
+# on the runner (fwprep extract) and `ipsw dyld a2s` names each address, with its .symbols
+# subcache, so local symbols too. The addresses are in .github/sym-addresses.txt (any text: every
+# 0x1........ in it). Nothing of the firmware is kept or uploaded; only the names are printed.
+name: iPad symbols
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['ci/ipad-sym']
+
+permissions:
+  contents: read
+
+env:
+  IPAD_URL: https://updates.cdn-apple.com/2026FallFCS/3817acb0-03ca-45b0-9e74-e37622c5d7a6/iPad_Fall_2021_27.2.1_24B156_Restore.ipsw
+
+jobs:
+  sym:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      W: /mnt/work
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: tools/fwprep/go.mod
+          cache-dependency-path: tools/fwprep/go.sum
+      - name: fwprep (host) and ipsw
+        run: |
+          sudo mkdir -p "$W" && sudo chown "$USER" "$W"
+          scripts/build-fwprep.sh host
+          mkdir -p "$W/bin"
+          gh release download -R blacktop/ipsw -p 'ipsw_*_linux_x86_64.tar.gz' -D "$W/dl"
+          for t in "$W"/dl/ipsw_*.tar.gz; do tar -xzf "$t" -C "$W/bin"; done
+          echo "IPSW_BIN=$(find "$W/bin" -type f -name ipsw | head -1)" >> "$GITHUB_ENV"
+      - name: Shared cache (iPad)
+        run: |
+          python3 tools/ipsw_members.py "$IPAD_URL" --get BuildManifest.plist --out "$W/bm.plist" >/dev/null
+          C=$(python3 - "$W/bm.plist" <<'EOF'
+          import plistlib, sys
+          bm = plistlib.load(open(sys.argv[1], 'rb'))
+          for bi in bm["BuildIdentities"]:
+              info, m = bi.get("Info", {}), bi.get("Manifest", {})
+              p = m.get("Cryptex1,SystemOS", {}).get("Info", {}).get("Path")
+              if info.get("DeviceClass") == "j310ap" and info.get("RestoreBehavior") == "Erase" and p:
+                  print(p); break
+          EOF
+          )
+          echo "cryptex: $C"
+          python3 tools/ipsw_members.py "$IPAD_URL" --get "$C" --out "$W/cryptex.aea" >/dev/null
+          build/host/fwprep extract "$W/cryptex.aea" "$W/dsc" System/Library/Caches/com.apple.dyld | grep -v '^progress' || true
+          rm -f "$W/cryptex.aea"
+          ls "$W/dsc"/* | head
+      - name: Names
+        run: |
+          Q=$(find "$W/dsc" -name dyld_shared_cache_arm64e -type f | head -1)
+          grep -oE '0x1[0-9a-fA-F]{8}' .github/sym-addresses.txt | awk '!s[tolower($0)]++' | head -400 > "$W/addrs"
+          echo "$(wc -l < "$W/addrs") addresses"
+          while read -r a; do
+            printf '%s  ' "$a"
+            "$IPSW_BIN" dyld a2s "$Q" "$a" 2>&1 | grep -av '^\s*$' | tail -1 | cut -c1-260
+          done < "$W/addrs"
+          echo "--- tools/dsc_sym.py (image and nearest export)"
+          python3 tools/dsc_sym.py "$(dirname "$Q")" $(cat "$W/addrs") | head -400

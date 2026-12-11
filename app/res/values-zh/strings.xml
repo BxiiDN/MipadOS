@@ -180,7 +180,7 @@
     <string name="device_kernel_probe_bad">%1$s：以下测试在本设备上失败：%2$s。详情见“设置 → 分享日志”。</string>
     <string name="gpu_why">原因（GPU 主机日志）：</string>
     <string name="status_slow">仍在启动（%1$d 分钟）</string>
-    <string name="status_slow_no_panel">ikernel 的屏幕尚未响应</string>
+    <string name="status_slow_no_panel">iPadOS 尚未打开屏幕（backboardd）</string>
     <string name="status_slow_no_picture">iPadOS 尚未显示画面</string>
     <string name="status_slow_no_home">尚未进入主屏幕</string>
     <string name="status_slow_springboard">SpringBoard 被背光监视器停止了 %1$d 次（已知问题）：请试试 设置 → 显示 → iPad mini 屏幕，然后重新打开应用。</string>

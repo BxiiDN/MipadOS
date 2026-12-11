@@ -3,6 +3,22 @@
 MipadOS's own changes. Upstream iDroid's history is in the git log before the fork point
 (`7e59fc3`, "feat(sensors): motion sensors, device motion and screen rotation…").
 
+## 0.2.0-alpha.3 — where a stopped boot stands
+
+From the tablet (0.2.0-alpha.2's diagnostic ZIP): **Turnip now drives the Adreno 650**
+(`gpu-driver: turnip`; gpu-host listening, its device made); the boot stopped after launchd's
+`/sbin/mount` and nothing more happened for ten minutes (`ikernel.log`: launchd ran fsck,
+fsck_apfs and mount, all ended 0; backboardd never opened a HID service, so the panel never
+answered).
+
+- The diagnostic ZIP lists iPadOS's processes (name, state, where the kernel holds it, CPU
+  time) and sends each ikernel's dump signal first: every guest thread's pc and frames go into
+  `ikernel.log`. `.github/workflows/ipad-sym.yml` names those addresses against the iPad's
+  shared cache.
+- ikernel's `--log proc` (on in the app) also names every program started, with its pid.
+- The boot screen's status no longer runs off the screen: the time on the large line, the
+  rest below it, wrapped.
+
 ## 0.2.0-alpha.2 — SpringBoard's backlight watchdog; the window follows the tablet
 
 From the tablet (0.2.0-alpha.1): the boot stayed on the app's logo, in portrait.

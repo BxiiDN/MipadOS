@@ -183,9 +183,9 @@
     <string name="device_kernel_probe_bad">%1$s: these failed on this device: %2$s. Settings → Share logs has the details.</string>
     <string name="gpu_why">Why, in the GPU host\'s own words:</string>
     <string name="status_slow">Still starting (%1$d min)</string>
-    <string name="status_slow_no_panel">ikernel\'s panel has not answered</string>
-    <string name="status_slow_no_picture">no picture from iPadOS yet</string>
-    <string name="status_slow_no_home">no Home Screen yet</string>
+    <string name="status_slow_no_panel">iPadOS has not opened its screen yet (backboardd)</string>
+    <string name="status_slow_no_picture">No picture from iPadOS yet</string>
+    <string name="status_slow_no_home">No Home Screen yet</string>
     <string name="status_slow_springboard">SpringBoard was stopped %1$d times by its backlight watchdog (a known issue): try Settings → Display → iPad mini panel, then reopen the app.</string>
     <string name="status_slow_logs">Logs: touch and hold the MipadOS icon → Settings → Share logs.</string>
     <string name="settings_restart">Restart iPadOS</string>

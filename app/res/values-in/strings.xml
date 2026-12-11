@@ -3,8 +3,8 @@
 <!-- MipadOS: Indonesian for the boot screen's status; the rest falls back to English. -->
 <resources>
     <string name="status_slow">Masih memulai (%1$d menit)</string>
-    <string name="status_slow_no_panel">layar ikernel belum menjawab</string>
-    <string name="status_slow_no_picture">belum ada gambar dari iPadOS</string>
+    <string name="status_slow_no_panel">iPadOS belum membuka layarnya (backboardd)</string>
+    <string name="status_slow_no_picture">Belum ada gambar dari iPadOS</string>
     <string name="status_slow_no_home">Home Screen belum muncul</string>
     <string name="status_slow_springboard">SpringBoard dihentikan %1$d kali oleh watchdog lampu layarnya (masalah yang sudah diketahui): coba Settings → Display → panel iPad mini, lalu buka ulang aplikasi.</string>
     <string name="status_slow_logs">Log: tahan ikon MipadOS → Settings → Share logs.</string>
