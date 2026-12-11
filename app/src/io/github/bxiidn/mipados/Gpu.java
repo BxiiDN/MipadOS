@@ -82,6 +82,12 @@ final class Gpu {
                 List<String> flags = Kernel.lines(new File(home, "gpu-host.args"));
                 if (flags.isEmpty()) cmd.add("-v"); else cmd.addAll(flags);
                 Collections.addAll(cmd, "--display", libs + "/libidroidrelay.so", SOCKET);
+                // MipadOS: the display's image reader the size of the iPad's panel (the host's
+                // default is the phone's, 1170 x 2532), or of the panel the display setting chose.
+                if (Device.current(c) == Device.IPAD) {
+                    int[] panel = Display.panel(c, home);
+                    Collections.addAll(cmd, "--mode", panel[0] + "x" + panel[1]);
+                }
                 long from = log.length();
                 Process p = launch(cmd, dir, log);
                 // It listens once it has its device: a moment where there is one.

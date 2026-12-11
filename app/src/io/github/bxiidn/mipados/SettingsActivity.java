@@ -145,6 +145,20 @@ public final class SettingsActivity extends Activity {
             String detail = d.system + " " + d.version + (now ? " · " + getString(R.string.settings_device_current) : "");
             row(g, d.name, detail, v -> { if (!now) switchTo(d); });
         }
+        if (Device.current(this) == Device.IPAD) {
+            // MipadOS: the panel iPadOS is told of (Display), from the next boot.
+            java.io.File home = Kernel.home(this);
+            boolean screen = Display.mode(this, home) == Display.Mode.SCREEN;
+            int[] p = Display.panel(this, home);
+            row(g, getString(R.string.settings_display),
+                    getString(screen ? R.string.settings_display_screen : R.string.settings_display_native, p[0], p[1]),
+                    v -> {
+                        Display.set(this, home, screen ? Display.Mode.NATIVE : Display.Mode.SCREEN);
+                        android.widget.Toast.makeText(this, R.string.settings_display_next_boot,
+                                android.widget.Toast.LENGTH_LONG).show();
+                        go(Page.MAIN);
+                    });
+        }
         if (Device.current(this) == Device.WATCH) {
             // On a wrist by default: a watch on its charger shows Nightstand mode when left alone.
             boolean on = BatteryLink.watchOnCharger(this);
