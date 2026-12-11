@@ -48,8 +48,8 @@ jobs:
         run: |
           scripts/build-fwprep.sh host
           mkdir -p "$W/bin"
-          if gh release download -R blacktop/ipsw -p '*_linux_x86_64.tar.gz' -D "$W/dl" 2>/dev/null; then
-            tar -xzf "$W"/dl/*.tar.gz -C "$W/bin"
+          if gh release download -R blacktop/ipsw -p 'ipsw_*_linux_x86_64.tar.gz' -D "$W/dl" 2>/dev/null; then
+            for t in "$W"/dl/ipsw_*.tar.gz; do tar -xzf "$t" -C "$W/bin"; done
           else
             GOBIN="$W/bin" go install github.com/blacktop/ipsw/cmd/ipsw@latest
           fi

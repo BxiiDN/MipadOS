@@ -23,7 +23,13 @@ struct Identity {
 
 // Read once a process, from the root set at start.
 const Identity& get();
-// Whether the root is a phone's (the firmware iDroid was made for).
+// Whether the root is a phone's (the firmware iDroid was made for, whose shared-cache words
+// ikernel knows by address: loader.cpp's restore_metal_compositor).
 bool phone();
+// Whether the root runs iOS's user space as a phone or a tablet does (iPhone or iPad): launchd
+// spawns into personas there, as XNU's tests on both show; a watch does not.
+bool ios_family();
+// Whether the root is an iPad's (MipadOS): iPadOS on the same chip family as the phone.
+bool tablet();
 
 }  // namespace idroid::identity

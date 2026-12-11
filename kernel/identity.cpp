@@ -33,29 +33,37 @@ void apply(const char* k, const char* v) {
   else if (!strcmp(k, "panel_ppi")) g_id.panel_ppi = static_cast<uint32_t>(atoi(v));
 }
 
-}  // namespace
-
-const Identity& get() {
-  if (g_loaded) return g_id;
-  g_loaded = true;
+// Reads a file of key=value lines from the root; with `panel_only`, takes only the panel's.
+void load(const char* guest_path, bool panel_only) {
   char hp[path::kMax];
-  if (path::resolve("/System/Library/Caches/idroid/identity", true, hp) != 0) return g_id;
+  if (path::resolve(guest_path, true, hp) != 0) return;
   int fd = open(hp, O_RDONLY | O_CLOEXEC);
-  if (fd < 0) return g_id;
+  if (fd < 0) return;
   char buf[2048];
   ssize_t n = read(fd, buf, sizeof buf - 1);
   close(fd);
-  if (n <= 0) return g_id;
+  if (n <= 0) return;
   buf[n] = 0;
   for (char* line = buf; line && *line;) {
     char* nl = strchr(line, '\n');
     if (nl) *nl = 0;
     if (char* eq = strchr(line, '=')) {
       *eq = 0;
-      apply(line, eq + 1);
+      if (!panel_only || !strncmp(line, "panel_", 6)) apply(line, eq + 1);
     }
     line = nl ? nl + 1 : nullptr;
   }
+}
+
+}  // namespace
+
+const Identity& get() {
+  if (g_loaded) return g_id;
+  g_loaded = true;
+  load("/System/Library/Caches/idroid/identity", false);
+  // MipadOS: the panel the app's display setting chose (Settings > Display), which takes the
+  // place of the device's own: written by the app beside the identity, panel lines only.
+  load("/System/Library/Caches/idroid/display", true);
   if (!g_id.panel_width || !g_id.panel_height || !g_id.panel_ppi) {
     Identity phone;
     g_id.panel_width = phone.panel_width, g_id.panel_height = phone.panel_height, g_id.panel_ppi = phone.panel_ppi;
@@ -64,5 +72,9 @@ const Identity& get() {
 }
 
 bool phone() { return strncmp(get().machine, "iPhone", 6) == 0; }
+
+bool tablet() { return strncmp(get().machine, "iPad", 4) == 0; }
+
+bool ios_family() { return phone() || tablet(); }
 
 }  // namespace idroid::identity
