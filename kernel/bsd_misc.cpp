@@ -9,6 +9,10 @@
 #include <cstdio>
 #include <sys/syscall.h>
 #include <fcntl.h>
+#include <pthread.h>
+#include <stddef.h>
+#include <sys/socket.h>
+#include <sys/un.h>
 
 #include <atomic>
 #include <cstring>
@@ -19,6 +23,7 @@
 #include "log.h"
 #include "proc.h"
 #include "shm.h"
+#include "signals.h"
 #include "trap.h"
 #include "gen/trap_names.inc"
 
@@ -80,18 +85,151 @@ PersonaTable* personas() {
 }
 
 // Fileports: a descriptor sent in a Mach message (xpc_fd_create). The sender keeps a
-// duplicate at a high descriptor; another process takes it over with pidfd_getfd (or, if
-// that is refused, reopens it through /proc, which works for files).
+// duplicate at a high descriptor; another process takes it over with pidfd_getfd (Linux 5.6).
+// MipadOS: where there is no pidfd_getfd (the Xiaomi Pad 6's Linux 4.19), the sender hands it
+// over itself: each process that has made a fileport serves its kept descriptors on an
+// abstract Unix socket named by its pid, and the taker asks there for one and gets it with
+// SCM_RIGHTS, which every Linux has. Only then, as upstream did, a reopen through /proc,
+// which works for files alone (not a pipe or a socket).
 struct Fileport { int32_t host_pid; int32_t fd; };
 struct FileportTable {
   shm::Lock lock;
   uint32_t n;
   Fileport f[4096];
 };
+// Whether this kernel has pidfd_getfd (5.6): asked once, of this process itself.
+bool pidfd_getfd_works() {
+  static std::atomic<int> known{-1};
+  int k = known.load();
+  if (k >= 0) return k != 0;
+  int pfd = static_cast<int>(syscall(SYS_pidfd_open, getpid(), 0));
+  int ok = 0;
+  if (pfd >= 0) {
+    int fd = static_cast<int>(syscall(SYS_pidfd_getfd, pfd, 0, 0));
+    if (fd >= 0) {
+      ok = 1;
+      close(fd);
+    } else if (errno != ENOSYS) {
+      ok = 1;  // there, if refused for this descriptor
+    }
+    close(pfd);
+  }
+  known.store(ok);
+  if (!ok) ILOG(kLoad, "no pidfd_getfd (Linux < 5.6): fileports are handed over on a socket");
+  return ok != 0;
+}
+
 FileportTable* fileports() {
   static FileportTable* t;
   if (!t) t = static_cast<FileportTable*>(proc::shared_slot("fileports", sizeof(FileportTable)));
   return t;
+}
+
+// The socket's name for a process: abstract (no file), in the app's own network namespace.
+int fileport_address(int32_t pid, sockaddr_un* a) {
+  memset(a, 0, sizeof *a);
+  a->sun_family = AF_UNIX;
+  int n = snprintf(a->sun_path + 1, sizeof a->sun_path - 1, "mipados-fileport-%d", pid);
+  return static_cast<int>(offsetof(sockaddr_un, sun_path) + 1 + n);
+}
+
+// Answers the takers: each connection asks for one descriptor this process keeps for a
+// fileport (one at 2000 or above, as fileport_makeport keeps them) and gets a duplicate of it.
+void* fileport_serve(void* arg) {
+  const int ls = static_cast<int>(reinterpret_cast<intptr_t>(arg));
+  while (true) {
+    int c = accept4(ls, nullptr, nullptr, SOCK_CLOEXEC);
+    if (c < 0) {
+      if (errno == EINTR) continue;
+      break;
+    }
+    // Only this app's own processes (the same user): an abstract socket is seen by every app.
+    ucred who{};
+    socklen_t wl = sizeof who;
+    const bool ours = getsockopt(c, SOL_SOCKET, SO_PEERCRED, &who, &wl) == 0 && who.uid == getuid();
+    int32_t want = -1;
+    if (ours && recv(c, &want, sizeof want, 0) == sizeof want && want >= 2000 && fcntl(want, F_GETFD) >= 0) {
+      char control[CMSG_SPACE(sizeof(int))] = {};
+      char byte = 1;
+      iovec io{&byte, 1};
+      msghdr m{};
+      m.msg_iov = &io;
+      m.msg_iovlen = 1;
+      m.msg_control = control;
+      m.msg_controllen = sizeof control;
+      cmsghdr* cm = CMSG_FIRSTHDR(&m);
+      cm->cmsg_level = SOL_SOCKET;
+      cm->cmsg_type = SCM_RIGHTS;
+      cm->cmsg_len = CMSG_LEN(sizeof(int));
+      memcpy(CMSG_DATA(cm), &want, sizeof want);
+      sendmsg(c, &m, MSG_NOSIGNAL);
+    } else {
+      char none = 0;
+      send(c, &none, 1, MSG_NOSIGNAL);
+    }
+    close(c);
+  }
+  close(ls);
+  return nullptr;
+}
+
+// Starts this process's fileport server, once a process (a fork has none of its parent's).
+void fileport_server() {
+  static std::atomic<int32_t> serving{0};
+  const int32_t me = getpid();
+  int32_t was = serving.load();
+  if (was == me || !serving.compare_exchange_strong(was, me)) return;
+  int ls = socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0);
+  if (ls < 0) return;
+  sockaddr_un a;
+  socklen_t len = static_cast<socklen_t>(fileport_address(me, &a));
+  if (bind(ls, reinterpret_cast<sockaddr*>(&a), len) != 0 || listen(ls, 16) != 0) {
+    ILOG(kMissing, "fileport server: %s", strerror(errno));
+    close(ls);
+    return;
+  }
+  // Out of the guest's way, at the descriptors ikernel keeps for itself.
+  int high = fcntl(ls, F_DUPFD_CLOEXEC, 2000);
+  if (high >= 0) {
+    close(ls);
+    ls = high;
+  }
+  pthread_t t;
+  pthread_attr_t attr;
+  pthread_attr_init(&attr);
+  pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
+  if (create_host_thread(&t, &attr, fileport_serve, reinterpret_cast<void*>(static_cast<intptr_t>(ls))) != 0) close(ls);
+  pthread_attr_destroy(&attr);
+}
+
+// Asks the process that keeps a fileport's descriptor for a duplicate of it; -1 if it cannot.
+int fileport_ask(int32_t pid, int32_t fd) {
+  int s = socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0);
+  if (s < 0) return -1;
+  sockaddr_un a;
+  socklen_t len = static_cast<socklen_t>(fileport_address(pid, &a));
+  int got = -1;
+  if (connect(s, reinterpret_cast<sockaddr*>(&a), len) == 0 && send(s, &fd, sizeof fd, MSG_NOSIGNAL) == sizeof fd) {
+    char control[CMSG_SPACE(sizeof(int))] = {};
+    char byte = 0;
+    iovec io{&byte, 1};
+    msghdr m{};
+    m.msg_iov = &io;
+    m.msg_iovlen = 1;
+    m.msg_control = control;
+    m.msg_controllen = sizeof control;
+    if (recvmsg(s, &m, MSG_CMSG_CLOEXEC) > 0)
+      for (cmsghdr* cm = CMSG_FIRSTHDR(&m); cm; cm = CMSG_NXTHDR(&m, cm))
+        if (cm->cmsg_level == SOL_SOCKET && cm->cmsg_type == SCM_RIGHTS) memcpy(&got, CMSG_DATA(cm), sizeof got);
+  }
+  close(s);
+  if (got >= 0) {
+    // As pidfd_getfd gives it: an ordinary descriptor, not close-on-exec, low.
+    int low = fcntl(got, F_DUPFD, 0);
+    close(got);
+    got = low;
+  }
+  return got;
 }
 
 Sys fileport_makeport(int fd, uint64_t name_out) {
@@ -99,6 +237,7 @@ Sys fileport_makeport(int fd, uint64_t name_out) {
   if (!t) return Sys::fail(d::ENOMEM_);
   int keep = fcntl(fd, F_DUPFD_CLOEXEC, 2000);
   if (keep < 0) return Sys::fail(d::err(errno));
+  if (!pidfd_getfd_works()) fileport_server();
   uint32_t idx;
   {
     shm::Hold h(t->lock);
@@ -128,6 +267,7 @@ Sys fileport_makefd(uint32_t name) {
       fd = static_cast<int>(syscall(SYS_pidfd_getfd, pfd, fp.fd, 0));
       close(pfd);
     }
+    if (fd < 0) fd = fileport_ask(fp.host_pid, fp.fd);
     if (fd < 0) {
       char p[64];
       snprintf(p, sizeof p, "/proc/%d/fd/%d", fp.host_pid, fp.fd);
