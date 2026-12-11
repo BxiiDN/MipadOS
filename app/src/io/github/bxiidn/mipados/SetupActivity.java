@@ -282,6 +282,15 @@ public final class SetupActivity extends Activity {
         }
         int what = gpu == Gpu.Probe.YES ? R.string.gpu_ok : gpu == Gpu.Probe.NO_HOST ? R.string.gpu_no_host : R.string.gpu_refused;
         item(R.string.gpu_title, getString(what), gpu == Gpu.Probe.YES ? GREEN : AMBER);
+        // MipadOS: why, in the host's own words (files/.../gpu-probe.log): the driver each try
+        // took, and what the library found missing or refused. Settings > Share logs has it whole.
+        String why = gpu == Gpu.Probe.REFUSED ? Gpu.probeReason(this) : null;
+        if (why != null && !why.isEmpty()) {
+            text(body, getString(R.string.gpu_why), 14, GREY);
+            TextView t = text(body, why, 12, GREY);
+            t.setTypeface(android.graphics.Typeface.MONOSPACE);
+            t.setTextIsSelectable(true);
+        }
     }
 
     private void background() {
