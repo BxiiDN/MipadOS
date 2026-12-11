@@ -1,0 +1,144 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Measures the iPad firmware MipadOS targets (iPadOS 27.2.1 / 24B156 for iPad14,1, iPad mini
+# 6th generation, A15 / T8110: the same chip and build as upstream's iPhone14,7) and prints
+# what the device profile needs: the IPSW's members and sizes, the BuildManifest's identities,
+# the device tree's identity, the shared cache's UUID, and where the shared-cache code patches
+# that upstream makes on the iPhone's cache sit in the iPad's.
+#
+# The method is checked first on the iPhone firmware, where the answers are already known
+# (tools/fwprep/install.go and cache.go): the same steps have to reproduce them.
+#
+# Nothing of the firmware is kept: no artifact, no cache. Only the printed numbers, names and
+# a handful of instruction words (as upstream's `expect` values) are in the run's log.
+name: iPad firmware audit
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['ci/ipad-audit']
+
+permissions:
+  contents: read
+
+env:
+  IPAD_URL: https://updates.cdn-apple.com/2026FallFCS/3817acb0-03ca-45b0-9e74-e37622c5d7a6/iPad_Fall_2021_27.2.1_24B156_Restore.ipsw
+  IPHONE_URL: https://updates.cdn-apple.com/2026FallFCS/c88fcdd7-5c0b-4f57-81f3-42fc081327fc/iPhone14,7_27.2.1_24B156_Restore.ipsw
+  # The upstream patches on the iPhone's cache (tools/fwprep/cache.go codePatches).
+  IPHONE_PATCH_ADDRS: "0x184301BB4 0x1846713D8 0x1846BA540"
+
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      W: /mnt/work
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: tools/fwprep/go.mod
+          cache-dependency-path: tools/fwprep/go.sum
+      - name: Room
+        run: |
+          sudo mkdir -p "$W" && sudo chown "$USER" "$W"
+          df -h / /mnt
+      - name: fwprep (host) and ipsw
+        run: |
+          scripts/build-fwprep.sh host
+          mkdir -p "$W/bin"
+          if gh release download -R blacktop/ipsw -p '*_linux_x86_64.tar.gz' -D "$W/dl" 2>/dev/null; then
+            tar -xzf "$W"/dl/*.tar.gz -C "$W/bin"
+          else
+            GOBIN="$W/bin" go install github.com/blacktop/ipsw/cmd/ipsw@latest
+          fi
+          IPSW=$(find "$W/bin" -type f -name ipsw | head -1)
+          echo "IPSW_BIN=$IPSW" >> "$GITHUB_ENV"
+          "$IPSW" version || true
+
+      - name: Members (iPhone, against upstream's numbers)
+        run: |
+          python3 tools/ipsw_members.py "$IPHONE_URL" | tee "$W/iphone-members.txt"
+          echo "upstream: ipsw 11435790353, DeviceTree.d27ap.im4p 51588 packed / 51568, 141-09773-235 2415919104, 141-10327-223 8388608000"
+      - name: Members (iPad)
+        run: |
+          python3 tools/ipsw_members.py "$IPAD_URL" --grep '\.dmg\.aea$|DeviceTree\.j31|BuildManifest\.plist$|Restore\.plist$' \
+            | tee "$W/ipad-members.txt"
+          python3 tools/ipsw_members.py "$IPAD_URL" --json --grep '\.dmg\.aea$|DeviceTree\.j31' > "$W/ipad-members.json"
+          python3 tools/ipsw_members.py "$IPAD_URL" --get BuildManifest.plist --out "$W/ipad-BuildManifest.plist" >/dev/null
+          python3 - "$W/ipad-BuildManifest.plist" "$W/ipad-cryptex-name" <<'EOF'
+          import plistlib, sys
+          bm = plistlib.load(open(sys.argv[1], 'rb'))
+          print("ProductVersion", bm.get("ProductVersion"), "ProductBuildVersion", bm.get("ProductBuildVersion"),
+                "SupportedProductTypes", bm.get("SupportedProductTypes"))
+          for bi in bm["BuildIdentities"]:
+              info, m = bi.get("Info", {}), bi.get("Manifest", {})
+              path = lambda k: m.get(k, {}).get("Info", {}).get("Path")
+              print(info.get("DeviceClass"), info.get("RestoreBehavior"), info.get("Variant"),
+                    "| OS", path("OS"), "| Cryptex1,SystemOS", path("Cryptex1,SystemOS"),
+                    "| DeviceTree", path("DeviceTree"), "| ApChipID", bi.get("ApChipID"), "ApBoardID", bi.get("ApBoardID"))
+              if info.get("DeviceClass") == "j310ap" and info.get("RestoreBehavior") == "Erase" and path("Cryptex1,SystemOS"):
+                  open(sys.argv[2], "w").write(path("Cryptex1,SystemOS"))
+          EOF
+
+      - name: Device tree (iPad)
+        run: |
+          DT=$(python3 -c "import json;print([m['name'] for m in json.load(open('$W/ipad-members.json'))['members'] if 'DeviceTree.j310ap' in m['name']][0])")
+          python3 tools/ipsw_members.py "$IPAD_URL" --get "$DT" --out "$W/j310ap.im4p" >/dev/null
+          ls -l "$W/j310ap.im4p"
+          "$IPSW_BIN" dtree "$W/j310ap.im4p" > "$W/j310ap.txt" 2>&1 || true
+          grep -m40 -iE '^\s*(model|compatible|target-type|target-sub-type|product-name|product-description|device-type|platform-name|region-info|display-scale|graphics-featureset-class|artwork-device-subtype|ui-.*|.*panel.*|.*-ppi|.*dpi)\b' "$W/j310ap.txt" || head -80 "$W/j310ap.txt"
+          echo "--- product node ---"; awk '/^ *product *$/,/^ *[a-z-]+ *$/' "$W/j310ap.txt" | head -60 || true
+          echo "--- fwprep registry ---"
+          build/host/fwprep registry "$W/j310ap.im4p" "$W/j310ap.registry.bin" && ls -l "$W/j310ap.registry.bin"
+
+      - name: Shared caches
+        run: |
+          set -o pipefail
+          echo 141-09773-235.dmg.aea > "$W/iphone-cryptex-name"   # upstream's cryptexImage
+          get_cache() {  # URL NAME
+            local c
+            c=$(cat "$W/$2-cryptex-name")
+            echo "$2 cryptex: $c"
+            python3 tools/ipsw_members.py "$1" --get "$c" --out "$W/$2-cryptex.aea" >/dev/null
+            build/host/fwprep extract "$W/$2-cryptex.aea" "$W/$2-dsc" System/Library/Caches/com.apple.dyld \
+              | grep -v '^progress' || true
+            rm -f "$W/$2-cryptex.aea"
+            ls -la "$W/$2-dsc" | head -30
+          }
+          get_cache "$IPHONE_URL" iphone
+          get_cache "$IPAD_URL" ipad
+          df -h /mnt
+
+      - name: Patch targets, iPhone (known) -> iPad (sought)
+        run: |
+          P=$(find "$W/iphone-dsc" -name dyld_shared_cache_arm64e | head -1); PD=$(dirname "$P")
+          Q=$(find "$W/ipad-dsc" -name dyld_shared_cache_arm64e | head -1); QD=$(dirname "$Q")
+          echo "== iPhone cache"; python3 tools/dsc_probe.py "$PD" $(for a in $IPHONE_PATCH_ADDRS; do echo "${a#0x}:6"; done)
+          echo "== iPad cache";   python3 tools/dsc_probe.py "$QD"
+          : > "$W/syms.txt"
+          for a in $IPHONE_PATCH_ADDRS; do
+            echo "-- a2s $a (iPhone)"
+            "$IPSW_BIN" dyld a2s "$P" "$a" 2>&1 | tee -a "$W/a2s.txt" | tail -3
+          done
+          grep -oE '_{1,2}[A-Za-z_][A-Za-z0-9_]*' "$W/a2s.txt" | grep -E 'renderer|CAMetalContext' | sort -u | tee "$W/syms.txt"
+          echo "== QuartzCore symbols of interest, both caches"
+          for c in "$P" "$Q"; do
+            echo "-- $c"
+            "$IPSW_BIN" dyld symaddr "$c" --image QuartzCore 2>/dev/null \
+              | grep -E 'AccelServer8renderer|Server11sw_renderer|CAMetalContextCreate' | head -20 || true
+          done
+          echo "== symaddr of each iPhone symbol in the iPad cache"
+          while read -r s; do
+            [ -n "$s" ] || continue
+            echo "-- $s"
+            "$IPSW_BIN" dyld symaddr "$Q" "$s" --image QuartzCore 2>&1 | tail -3
+            "$IPSW_BIN" dyld symaddr "$P" "$s" --image QuartzCore 2>&1 | tail -3
+          done < "$W/syms.txt"
+
+      - name: ISA census, iPad cache
+        run: |
+          pip install --quiet --break-system-packages numpy 2>/dev/null || pip install --quiet numpy
+          Q=$(find "$W/ipad-dsc" -name dyld_shared_cache_arm64e | head -1)
+          python3 fw/isa_census.py "$(dirname "$Q")" | tail -40
