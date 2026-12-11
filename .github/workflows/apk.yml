@@ -168,10 +168,26 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            CHANGELOG.md
+            docs/mipados
       - uses: actions/download-artifact@v8
         with:
           path: out
           merge-multiple: true
+      - name: Notes
+        run: |
+          {
+            echo "MipadOS runs iPadOS 27.2.1 (iPad mini, 6th generation) inside an Android app, natively, without root."
+            echo
+            echo "**Read first:** [test results](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/mipados/testing.md) · [compatibility](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/mipados/compatibility.md) · [open issues](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/mipados/known-issues.md)"
+            echo
+            echo "SHA-256:"; echo '```'; cat out/*.sha256; echo '```'
+            echo; sed -n '/^## /,$p' CHANGELOG.md | sed '1,/^## /!{/^## /,$d}'
+          } > notes.md
+          cat notes.md
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -181,6 +197,11 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" out/*.apk --clobber
           else
-            gh release create "$TAG" out/*.apk --title "MipadOS ${TAG#v}" --latest --generate-notes \
-              --verify-tag
+            # A tag with a suffix (v0.1.0-alpha.1) is a pre-release: not offered as an update.
+            case "$TAG" in
+              *-*) gh release create "$TAG" out/*.apk --title "MipadOS ${TAG#v}" --prerelease \
+                     --notes-file notes.md --verify-tag ;;
+              *)   gh release create "$TAG" out/*.apk --title "MipadOS ${TAG#v}" --latest \
+                     --notes-file notes.md --verify-tag ;;
+            esac
           fi
