@@ -178,4 +178,5 @@
     <string name="device_kernel_probe_ok">%1$s：MipadOS 所需的功能均可用（已在本设备上测试）。</string>
     <string name="device_kernel_probe_ok_fallbacks">%1$s：MipadOS 所需的功能均可用（已在本设备上测试）。以替代方式实现：%2$s。</string>
     <string name="device_kernel_probe_bad">%1$s：以下测试在本设备上失败：%2$s。详情见“设置 → 分享日志”。</string>
+    <string name="gpu_why">原因（GPU 主机日志）：</string>
 </resources>

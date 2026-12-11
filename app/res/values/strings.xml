@@ -181,4 +181,5 @@
     <string name="device_kernel_probe_ok">%1$s: everything MipadOS needs of it works (tried on this device).</string>
     <string name="device_kernel_probe_ok_fallbacks">%1$s: everything MipadOS needs of it works (tried on this device). Done another way here: %2$s.</string>
     <string name="device_kernel_probe_bad">%1$s: these failed on this device: %2$s. Settings → Share logs has the details.</string>
+    <string name="gpu_why">Why, in the GPU host\'s own words:</string>
 </resources>

@@ -108,6 +108,30 @@ final class Gpu {
         return Collections.emptyList();
     }
 
+    /**
+     * MipadOS: the lines of the last probe's log (gpu-probe.log) that say why the host did not
+     * take the device: which driver each try opened, and the library's refusals (a floor's
+     * missing items, a device it could not make). Empty where there is no log.
+     */
+    static String probeReason(Context c) {
+        File log = new File(Kernel.home(c), "gpu-probe.log");
+        List<String> keep = new ArrayList<>();
+        try {
+            for (String l : java.nio.file.Files.readAllLines(log.toPath())) {
+                String t = l.trim();
+                String low = t.toLowerCase(java.util.Locale.ROOT);
+                if (low.contains("driver") || low.contains("missing") || low.contains("floor") || low.contains("below")
+                        || low.contains("no graphics device") || low.contains("vulkan") || low.contains("error")
+                        || low.contains("refus") || low.contains("unsupported") || low.contains("failed"))
+                    keep.add(t.length() > 300 ? t.substring(0, 300) + "..." : t);
+            }
+        } catch (IOException | RuntimeException e) {
+            return "";
+        }
+        int from = Math.max(0, keep.size() - 14);
+        return String.join("\n", keep.subList(from, keep.size()));
+    }
+
     enum Probe { YES, NO_HOST, REFUSED }
 
     /**
