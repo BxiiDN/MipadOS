@@ -171,7 +171,7 @@
     <string name="update_available">Version %1$s is available</string>
     <string name="update_failed">Could not check: %1$s</string>
 
-    <!-- MipadOS: the display setting (Display.java). -->
+    <!-- MipadOS: the display setting (PanelChoice.java). -->
     <string name="settings_display">Display</string>
     <string name="settings_display_native">iPad mini panel, %1$d × %2$d (tap for this screen\'s shape)</string>
     <string name="settings_display_screen">This screen\'s shape, %1$d × %2$d, experimental (tap for the iPad mini panel)</string>

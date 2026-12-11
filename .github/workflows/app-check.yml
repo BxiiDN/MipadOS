@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# The app's resources and Java, compiled as scripts/build-apk.sh does (aapt2, javac), on Linux in
+# a couple of minutes: what the APK workflow would find wrong after its long native and GPU
+# builds, found first.
+name: App check
+
+on:
+  push:
+    branches: [main, 'mipados/**', 'ci/**']
+    paths: ['app/**', '.github/workflows/app-check.yml']
+  pull_request:
+    paths: ['app/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Platform
+        run: |
+          JAR="$ANDROID_HOME/platforms/android-36/android.jar"
+          [ -f "$JAR" ] || yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" >/dev/null
+          BT="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          echo "JAR=$JAR" >> "$GITHUB_ENV"; echo "BT=$BT" >> "$GITHUB_ENV"
+      - name: Resources and Java
+        run: |
+          O=build/check && mkdir -p "$O/classes" "$O/gen"
+          "$BT/aapt2" compile --dir app/res -o "$O/res.zip"
+          "$BT/aapt2" link -o "$O/base.apk" -I "$JAR" --manifest app/AndroidManifest.xml --java "$O/gen" \
+            --version-code 1 --version-name check "$O/res.zip"
+          javac --release 8 -Xlint:-options -cp "$JAR" -d "$O/classes" $(find app/src "$O/gen" -name '*.java')
+          echo "compiled: $(find "$O/classes" -name '*.class' | wc -l) classes"

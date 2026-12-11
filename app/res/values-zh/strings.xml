@@ -168,7 +168,7 @@
     <string name="update_available">有新版本 %1$s</string>
     <string name="update_failed">检查失败：%1$s</string>
 
-    <!-- MipadOS: the display setting (Display.java). -->
+    <!-- MipadOS: the display setting (PanelChoice.java). -->
     <string name="settings_display">显示</string>
     <string name="settings_display_native">iPad mini 面板，%1$d × %2$d（轻点改为本屏幕比例）</string>
     <string name="settings_display_screen">本屏幕比例，%1$d × %2$d，实验性（轻点改回 iPad mini 面板）</string>

@@ -85,7 +85,7 @@ final class Gpu {
                 // MipadOS: the display's image reader the size of the iPad's panel (the host's
                 // default is the phone's, 1170 x 2532), or of the panel the display setting chose.
                 if (Device.current(c) == Device.IPAD) {
-                    int[] panel = Display.panel(c, home);
+                    int[] panel = PanelChoice.panel(c, home);
                     Collections.addAll(cmd, "--mode", panel[0] + "x" + panel[1]);
                 }
                 long from = log.length();

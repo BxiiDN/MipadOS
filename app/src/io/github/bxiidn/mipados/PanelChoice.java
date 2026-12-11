@@ -19,13 +19,13 @@ import java.nio.file.Files;
  * ikernel reads in place of the device's panel (kernel/identity.cpp); it takes effect at the
  * next boot.
  */
-final class Display {
+final class PanelChoice {
     enum Mode { NATIVE, SCREEN }
 
     private static final String FILE = "root/System/Library/Caches/idroid/display";
     private static final int NATIVE_W = 1488, NATIVE_H = 2266, NATIVE_PPI = 326;
 
-    private Display() { }
+    private PanelChoice() { }
 
     static Mode mode(Context c, File home) {
         return new File(home, FILE).exists() ? Mode.SCREEN : Mode.NATIVE;
