@@ -19,6 +19,7 @@ enum class Log : uint32_t {
   kFrames = 1u << 7,   // the display: swaps a second and how long each waited for its picture;
                        // a moving finger's samples a second and how they were spaced
   kInput = 1u << 8,    // MipadOS: the host's touches and keys, and the HID services they go to
+  kProc = 1u << 9,     // MipadOS: each process's exit and every kill, with who sent it
 };
 
 extern uint32_t g_log_mask;

@@ -838,6 +838,12 @@ trap::Sys kill(trap::Ctx& c, const uint64_t* a) {
     hpid = p->host_pid;
   }
   if (sig == 0) return trap::Sys::ok();
+  if (log_on(Log::kProc)) {
+    char target[256] = "?";
+    path_of(gpid, target, sizeof target);
+    logf("proc: pid %d %s sends signal %d to pid %d %s (guest lr %#llx)", self().pid, g_exe_path,
+         static_cast<int>(a[1]), gpid, target, (unsigned long long)c.x()[30]);
+  }
   if (sig == SIGCONT) {
     // Also releases a child held by POSIX_SPAWN_START_SUSPENDED.
     Proc* p;
