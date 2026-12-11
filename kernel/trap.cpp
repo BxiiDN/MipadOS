@@ -15,6 +15,8 @@
 #include "proc.h"
 #include "vm.h"
 
+namespace idroid { extern char g_exe_path[1024]; }
+
 namespace idroid::trap {
 namespace {
 
@@ -114,7 +116,7 @@ void dispatch(ucontext_t* uc) {
 }
 
 void guest_crashed(int sig) {
-  logf("ikernel: guest process ends on signal %d", sig);
+  logf("ikernel: guest process ends on signal %d (%s pid %d)", sig, g_exe_path, proc::self_pid());
   proc::on_exit(proc::linux_signal_to_darwin(sig));
   signal(sig, SIG_DFL);
   raise(sig);  // the parent's wait sees the signal

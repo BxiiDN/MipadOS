@@ -330,7 +330,7 @@ void exec_image(const char* path_in, const char* const* argv_in, const char* con
 
 void on_exit(int status) {
   if (!g) return;
-  if (self().pid == 1 || log_on(Log::kLoad))
+  if (self().pid == 1 || log_on(Log::kLoad) || log_on(Log::kProc))
     logf("ikernel: pid %d (%s) exits, status %#x", self().pid, self().path, status);
   {
     shm::Hold h(g->lock);
