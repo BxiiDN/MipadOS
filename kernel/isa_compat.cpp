@@ -3,17 +3,20 @@
 #include "isa_compat.h"
 
 #include <asm/sigcontext.h>
+#include <fcntl.h>
 #include <sys/auxv.h>
 #include <sys/random.h>
 #include <sys/uio.h>
 #include <unistd.h>
 
 #include <array>
+#include <atomic>
 #include <bit>
 #include <cerrno>
 #include <cstdint>
 #include <cstring>
 
+#include "loader.h"
 #include "log.h"
 #include "vm.h"
 
@@ -118,11 +121,54 @@ uint64_t generic_code(uint64_t pointer, uint64_t modifier) {
 // it is prepared, and XPACI and the stubs' BRAA where fwprep ran on a host without PAuth
 // (tools/fwprep/cache.go: rewriteCode); what reaches here is the LDRAA whose offset no LDR
 // takes, corecrypto, and code outside the cache (dyld, the programs).
+// MipadOS: a site emulated once need not trap again where an instruction of the base ISA does
+// exactly what the emulation does. PAC/AUT/XPAC are done as nothing (the keys are off: a host
+// with PAuth runs them so too), so they become NOP; BRAA/BLRAA/RETAA and their B/Z forms branch
+// to the register unchecked, so they become BR/BLR/RET of it. No check is dropped that was made:
+// the emulation made none. The word is written through /proc/self/mem, which copies the page as a
+// write to a private mapping does and leaves its protection as it was (an RX page stays RX, a JIT
+// region is not touched by mprotect). Only outside the shared cache, whose file is never written
+// (fwprep has turned its PAC sites into plain ones already where the host has no PAuth). Where
+// the write is refused, the site keeps trapping and is emulated each time, as before.
+std::atomic<int> g_self_mem{-2};  // -2 not opened yet, -1 refused
+std::atomic<uint64_t> g_rewritten{0};
+
+void rewrite_site(uint64_t pc, uint32_t plain) {
+  if (pc >= loader::g_cache.base && pc < loader::g_cache.base + loader::g_cache.size) return;
+  int fd = g_self_mem.load(std::memory_order_relaxed);
+  if (fd == -2) {
+    const int saved = errno;
+    int opened = open("/proc/self/mem", O_RDWR | O_CLOEXEC);
+    errno = saved;
+    // Above the guest's descriptors, where ikernel keeps its own.
+    if (opened >= 0) {
+      int high = fcntl(opened, F_DUPFD_CLOEXEC, 2000);
+      if (high >= 0) {
+        close(opened);
+        opened = high;
+      }
+    }
+    int expected = -2;
+    if (!g_self_mem.compare_exchange_strong(expected, opened < 0 ? -1 : opened)) {
+      if (opened >= 0) close(opened);
+    }
+    fd = g_self_mem.load(std::memory_order_relaxed);
+  }
+  if (fd < 0) return;
+  const int saved = errno;
+  if (pwrite(fd, &plain, sizeof plain, static_cast<off_t>(pc)) == sizeof plain) {
+    __builtin___clear_cache(reinterpret_cast<char*>(pc), reinterpret_cast<char*>(pc + 4));
+    g_rewritten.fetch_add(1, std::memory_order_relaxed);
+  }
+  errno = saved;
+}
+
 bool address_pac(mcontext_t& m, uint32_t insn) {
   const uint32_t op = insn & 0xffffe000u;
   const uint32_t unary = insn & 0xffffffe0u;
   if (op == 0xdac10000u || (op == 0xdac12000u && ((insn >> 5) & 31) == 31) ||
       unary == 0xdac143e0u || unary == 0xdac147e0u) {
+    rewrite_site(m.pc, 0xd503201fu);  // NOP
     m.pc += 4;  // PAC/AUT, their zero-modifier variants, and XPAC.
     return true;
   }
@@ -136,7 +182,10 @@ bool address_pac(mcontext_t& m, uint32_t insn) {
     if (reg == 31) return false;
     const uint64_t target = m.regs[reg];
     if ((target & 3) || !vm::range_in_guest(target, 4)) return false;
-    if (!ret && (insn & (1u << 21))) m.regs[30] = m.pc + 4;
+    const bool link = !ret && (insn & (1u << 21));
+    // RET (x30), or BR/BLR of the same register.
+    rewrite_site(m.pc, ret ? 0xd65f03c0u : (link ? 0xd63f0000u : 0xd61f0000u) | (reg << 5));
+    if (link) m.regs[30] = m.pc + 4;
     m.pc = target;
     return true;
   }
@@ -227,6 +276,12 @@ static uint64_t host_frequency() {
   asm volatile("mrs %0, cntfrq_el0" : "=r"(f));
   return f;
 }
+
+void set_software(bool jscvt, bool address_pac, bool generic_pac, bool rcpc) {
+  g_jscvt = jscvt, g_address_pac = address_pac, g_generic_pac = generic_pac, g_rcpc = rcpc;
+}
+
+uint64_t rewritten() { return g_rewritten.load(std::memory_order_relaxed); }
 
 bool emulate(ucontext_t* uc) {
   auto& m = uc->uc_mcontext;
