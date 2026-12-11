@@ -19,6 +19,9 @@ mkdir -p build/host
 if [ -x "$CXX" ]; then
   "$CXX" --target=aarch64-linux-android33 -std=gnu++20 -O2 -static -fno-exceptions -fno-rtti \
     tests/host/locktest.cpp kernel/shm.cpp -o build/host/locktest
+  # MipadOS: the rewrite of emulated pointer-authentication sites (kernel/isa_compat.cpp).
+  "$CXX" --target=aarch64-linux-android33 -std=gnu++20 -O2 -static -fno-exceptions -fno-rtti -Ikernel \
+    tests/host/isatest.cpp kernel/isa_compat.cpp -o build/host/isatest
 elif [ "$1" = build ] || [ "$TARGET" != local ]; then
   echo "test-host.sh: no NDK ($NDK)" >&2; exit 1
 elif [ ! -f build/host/locktest ]; then
@@ -28,7 +31,9 @@ fi
 if [ "$TARGET" = local ]; then
   . scripts/device.sh
   chmod 755 build/host/locktest
+  if [ -f build/host/isatest ]; then chmod 755 build/host/isatest; build/host/isatest >&2 || exit 1; fi
   exec build/host/locktest
 fi
 adb push -q build/host/locktest /data/local/tmp/idroid/locktest >/dev/null
+adb push -q build/host/isatest /data/local/tmp/idroid/isatest >/dev/null && adb shell /data/local/tmp/idroid/isatest
 adb shell /data/local/tmp/idroid/locktest
