@@ -109,18 +109,27 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Restart (data kept)
         run: |
-          PG=$(cat "$L/ikernel.pid")
+          IK="$GITHUB_WORKSPACE/build/android/ikernel"
           stat -c '%y %n' "$L/root/private/var/mobile/Library/SpringBoard/IconState.plist"
-          kill -TERM -- "-$PG" 2>/dev/null || kill -TERM "$PG"
-          for i in $(seq 30); do pgrep -x SpringBoard >/dev/null || break; sleep 1; done
-          pgrep -x SpringBoard >/dev/null && echo "SpringBoard still up after TERM" || echo "stopped"
+          # As Android's force-stop does to the app, and scripts/device.sh's dkill: every process
+          # running this ikernel (each guest process is one), killed.
+          for round in $(seq 20); do
+            n=0
+            for p in $(ps -o pid= -u "$(id -u)"); do
+              for t in /proc/$p/task/*; do
+                case "$(readlink "$t/exe" 2>/dev/null)" in "$IK"|"$IK (deleted)") kill -9 "$p" 2>/dev/null; n=$((n+1)); break;; esac
+              done
+            done
+            [ "$n" -eq 0 ] && break; sleep 1
+          done
+          pgrep -x SpringBoard >/dev/null && { echo "SpringBoard still up after the kill"; exit 1; } || echo "stopped"
           sleep 3
           T0=$(date +%s)
           (cd "$L" && setsid "$GITHUB_WORKSPACE/build/android/ikernel" --root root --panel-port 27042 \
             /sbin/launchd >> boot.log 2>&1 < /dev/null & echo $! > "$L/ikernel.pid")
           for i in $(seq 300); do pgrep -x SpringBoard >/dev/null && break; sleep 1; done
           echo "SpringBoard up $(( $(date +%s) - T0 )) s after the second start"
-          python3 tools/ci_panel.py shots/second --minutes 4 --every 30 \
+          python3 tools/ci_panel.py shots/second --minutes 8 --every 30 \
             --home-file "$L/root/private/var/mobile/Library/SpringBoard/IconState.plist" | tee shots/second-boot.txt
           stat -c '%y %n' "$L/root/private/var/mobile/Library/SpringBoard/IconState.plist"
           {

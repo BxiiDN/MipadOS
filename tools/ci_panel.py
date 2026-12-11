@@ -124,10 +124,17 @@ def main():
         if home_at is None and os.path.exists(a.home_file):
             home_at = time.time()
             print(f"IconState.plist written at t+{int(home_at - start)}s")
-        if home_at is not None and time.time() - home_at > 60:
+        # Done once the layout exists and the screen has drawn and then been still a while:
+        # frames come only when the picture changes, and the first ones come late on a CPU.
+        with frames.cond:
+            count, still = frames.count, time.time() - frames.at
+        if home_at is not None and count > 0 and still > 40:
+            print(f"the screen is still ({count} frames so far)")
             break
     if home_at is None:
         print("the Home Screen's layout was never written")
+    if frames.count == 0:
+        print("RESULT home=no opened=no back=no (no frame received)")
         return 1
     # The Home Screen: settled, read, an app opened by its label, then Home again.
     time.sleep(10)
