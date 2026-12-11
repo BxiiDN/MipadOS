@@ -22,6 +22,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import panel  # noqa: E402  (tools/panel.py: the link's protocol)
 
 PROCS = ("launchd", "backboardd", "SpringBoard")
+# Words only the Settings app's first page shows (its list), not the Home Screen.
+SETTINGS_WORDS = {"general", "wi-fi", "bluetooth", "airplane", "accessibility", "battery", "privacy",
+                  "notifications", "brightness", "wallpaper", "apple", "search", "focus"}
 
 
 def save(frames, path):
@@ -126,11 +129,13 @@ def main():
             print(f"IconState.plist written at t+{int(home_at - start)}s")
         # Done once the layout exists and the screen has drawn and then been still a while:
         # frames come only when the picture changes, and the first ones come late on a CPU.
-        with frames.cond:
-            count, still = frames.count, time.time() - frames.at
-        if home_at is not None and count > 0 and still > 40:
-            print(f"the screen is still ({count} frames so far)")
-            break
+        # Done once the layout exists and the Home Screen's labels can be read: frames come only
+        # when the picture changes, and the first ones come late on a CPU.
+        if home_at is not None and frames.count > 0:
+            words = ocr(os.path.join(a.out, f"{n:02d}.png"))
+            if any(t.lower().strip(".,:") == a.tap.lower() for t, *_ in words):
+                print(f"the Home Screen's labels are read ({frames.count} frames so far)")
+                break
     if home_at is None:
         print("the Home Screen's layout was never written")
     if frames.count == 0:
@@ -140,14 +145,26 @@ def main():
     time.sleep(10)
     words = report("home", os.path.join(a.out, "home.png"), frames)
     result["home"] = bool(words)
+    result["home"] = any(t.lower().strip(".,:") == a.tap.lower() for t, *_ in words)
     if tap_label(s, frames, words, a.tap):
-        time.sleep(12)
-        after = report("after tap", os.path.join(a.out, "app.png"), frames)
-        result["opened"] = bool(after) and {t for t, *_ in after} != {t for t, *_ in words}
+        # Opened only if the app's own page can be read: on a CPU an app's first launch takes
+        # a while, so it is looked for for two minutes.
+        for k in range(12):
+            time.sleep(10)
+            after = report(f"after tap +{10 * (k + 1)}s", os.path.join(a.out, f"app-{k:02d}.png"), frames)
+            seen = {t.lower().strip(".,:") for t, *_ in after} & SETTINGS_WORDS
+            if len(seen) >= 2:
+                print(f"the Settings app's page: {sorted(seen)}")
+                result["opened"] = True
+                break
         swipe(s, 0.5, 0.995, 0.5, 0.55)
-        time.sleep(8)
-        back = report("after swipe home", os.path.join(a.out, "home-again.png"), frames)
-        result["back"] = any(t.lower() == a.tap.lower() for t, *_ in back)
+        for k in range(6):
+            time.sleep(10)
+            back = report(f"after swipe home +{10 * (k + 1)}s", os.path.join(a.out, f"home-again-{k}.png"), frames)
+            if any(t.lower().strip(".,:") == a.tap.lower() for t, *_ in back) and \
+                    not ({t.lower().strip(".,:") for t, *_ in back} & SETTINGS_WORDS - {"apple", "search"}):
+                result["back"] = True
+                break
     print("RESULT " + " ".join(f"{k}={'yes' if v else 'no'}" for k, v in result.items()))
     return 0
 

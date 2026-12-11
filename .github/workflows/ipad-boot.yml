@@ -129,7 +129,7 @@ jobs:
             /sbin/launchd >> boot.log 2>&1 < /dev/null & echo $! > "$L/ikernel.pid")
           for i in $(seq 300); do pgrep -x SpringBoard >/dev/null && break; sleep 1; done
           echo "SpringBoard up $(( $(date +%s) - T0 )) s after the second start"
-          python3 tools/ci_panel.py shots/second --minutes 8 --every 30 \
+          python3 tools/ci_panel.py shots/second --minutes 14 --every 30 \
             --home-file "$L/root/private/var/mobile/Library/SpringBoard/IconState.plist" | tee shots/second-boot.txt
           stat -c '%y %n' "$L/root/private/var/mobile/Library/SpringBoard/IconState.plist"
           {
