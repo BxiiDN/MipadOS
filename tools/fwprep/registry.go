@@ -497,6 +497,11 @@ func buildRegistry(dt *dtNode, camera bool) *regNode {
 			chain: append([]string{"IOMobileFramebufferShim", "IOMobileFramebuffer"}, base...), planes: 1, id: id.take(),
 			props: vDict{{"IOClass", vStr("IOMobileFramebufferShim")}, {"IOProviderClass", vStr("AppleARMIODevice")},
 				{"IOUserClientClass", vStr("IOMobileFramebufferUserClient")}, {"IOMFBDisplayExternal", vBool(false)}}})
+		// EXPERIMENT (CI only, MIPADOS_EXP): the display's brightness through the framebuffer.
+		if os.Getenv("MIPADOS_EXP") == "fb-backlight" {
+			fb := disp0.children[len(disp0.children)-1]
+			fb.props.set("backlight-control", vBool(true))
+		}
 	}
 	// The platform expert is named after the board and carries the device tree root's model
 	// and compatible; a tree without them is taken for the phone's.

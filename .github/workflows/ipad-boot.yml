@@ -28,7 +28,7 @@ on:
         description: How long to let the first boot run
         default: '20'
   push:
-    branches: ['ci/ipad-boot']
+    branches: ['ci/ipad-boot', 'ci/ipad-boot-*']
 
 permissions:
   contents: read
@@ -70,20 +70,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # The iPhone (the reference: touch opens Settings in every run), the iPad mini's panel
-          # (SpringBoard's backlight watchdog in about half the boots: docs/mipados/testing.md
-          # §9), and the iPad as the Xiaomi Pad 6 runs it: Linux 4.19's system calls only
-          # (tests/compat/kernel419), the shared cache prepared without PAuth, its own panel.
-          - system: iphone
-            device: iPhone14,7
-            ipsw: https://updates.cdn-apple.com/2026FallFCS/c88fcdd7-5c0b-4f57-81f3-42fc081327fc/iPhone14,7_27.2.1_24B156_Restore.ipsw
-            restart: false
-            log: "input,missing,proc"
-          - system: ipad
-            device: iPad14,1
-            ipsw: https://updates.cdn-apple.com/2026FallFCS/3817acb0-03ca-45b0-9e74-e37622c5d7a6/iPad_Fall_2021_27.2.1_24B156_Restore.ipsw
-            restart: true
-            log: "input,missing,proc"
+          # SpringBoard's backlight watchdog (testing.md §9) hits every boot at the Xiaomi Pad 6's
+          # panel. CoreBrightness finds no service with backlight-control on the iPad (the
+          # iPhone's tree has one). Experiment: the framebuffer's (DCP drives the iPad mini's
+          # backlight: its backlight node names a dcp-brightness-node). The property lookups
+          # now show their values.
           - system: ipad-pad6
             device: iPad14,1
             ipsw: https://updates.cdn-apple.com/2026FallFCS/3817acb0-03ca-45b0-9e74-e37622c5d7a6/iPad_Fall_2021_27.2.1_24B156_Restore.ipsw
@@ -91,10 +82,34 @@ jobs:
             as_tablet: true
             panel: "1800 2880 309"
             log: "input,missing,proc"
+            exp: ""
+          - system: ipad-pad6-fb
+            device: iPad14,1
+            ipsw: https://updates.cdn-apple.com/2026FallFCS/3817acb0-03ca-45b0-9e74-e37622c5d7a6/iPad_Fall_2021_27.2.1_24B156_Restore.ipsw
+            restart: false
+            as_tablet: true
+            panel: "1800 2880 309"
+            log: "input,missing,proc"
+            exp: "fb-backlight"
+          - system: ipad-pad6-fb2
+            device: iPad14,1
+            ipsw: https://updates.cdn-apple.com/2026FallFCS/3817acb0-03ca-45b0-9e74-e37622c5d7a6/iPad_Fall_2021_27.2.1_24B156_Restore.ipsw
+            restart: false
+            as_tablet: true
+            panel: "1800 2880 309"
+            log: "input,missing,proc"
+            exp: "fb-backlight"
+          - system: iphone
+            device: iPhone14,7
+            ipsw: https://updates.cdn-apple.com/2026FallFCS/c88fcdd7-5c0b-4f57-81f3-42fc081327fc/iPhone14,7_27.2.1_24B156_Restore.ipsw
+            restart: false
+            log: "input,missing,proc"
+            exp: ""
     env:
       L: ${{ github.workspace }}/work/local
       MINUTES: ${{ inputs.minutes || '20' }}
       HOME_FILE: ${{ github.workspace }}/work/local/root/private/var/mobile/Library/SpringBoard/IconState.plist
+      MIPADOS_EXP: ${{ matrix.exp || '' }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -205,7 +220,7 @@ jobs:
               | grep -aoE 'frame +[0-9]+ 0x[0-9a-f]+' | awk '{print $NF}') 2>&1 | head -30 || true
           fi
           echo "--- backlight, CoreBrightness and framebuffer lookups, as they are"
-          grep -aE 'backlight|core-brightness|AppleCLCD|AppleARMBacklight|IOMobileFramebufferShim type [0-9]+ selector' "$L/boot.log" \
+          grep -aE 'backlight|brightness|core-brightness|AppleCLCD|AppleARMBacklight|IOMobileFramebufferShim type [0-9]+ selector|property [^ ]+ of disp0' "$L/boot.log" \
             | sed -E 's/[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]+//' | sort | uniq -c | sort -rn | head -40 || true
           echo "--- what backboardd and SpringBoard did in the 5 s before the first abort (missing log)"
           if [ -n "$n" ]; then sed -n "$((n > 400 ? n - 400 : 1)),$((n - 1))p" "$L/boot.log" | grep -avE '^  |io_connect_method body|IOSurface' | tail -80 | cut -c1-220; fi

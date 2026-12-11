@@ -1999,7 +1999,18 @@ bool serve(Kobj kind, const Request& rq, ReplySpec& out) {
       // IdleState) every few frames.
       if (log_on(Log::kMissing) &&
           (log_on(Log::kTrap) || !said_before(std::hash<std::string>()(nm) * 31 + static_cast<uint64_t>(node))))
-        logf("IOKit property %s of %s: %s", nm.c_str(), g_nodes[node].name.c_str(), v ? "found" : "not found");
+      {
+        // MipadOS: with the value, short (what a found property says matters as much as
+        // whether it is there).
+        std::string shown;
+        if (v) {
+          xml(shown, *v);
+          for (char& ch : shown) if (ch == '\n' || ch == '\t') ch = ' ';
+          if (shown.size() > 160) shown.resize(160);
+        }
+        logf("IOKit property %s of %s: %s%s%s", nm.c_str(), g_nodes[node].name.c_str(), v ? "found" : "not found",
+             v ? " " : "", shown.c_str());
+      }
       if (!v) { out.ret = kIOReturnNotFound; return true; }
       std::vector<uint8_t> bytes;
       if (rq.id == 2805 || rq.id == 2855) {
