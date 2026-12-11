@@ -70,12 +70,26 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Run 48825901242: with the backlight service, backboardd faults (SIGSEGV) every two
-          # minutes on the iPad, never on the iPhone (whose tree has core-brightness too). Where?
+          # The iPhone (the reference: touch opens Settings in every run), the iPad mini's panel
+          # (SpringBoard's backlight watchdog in about half the boots: docs/mipados/testing.md
+          # §9), and the iPad as the Xiaomi Pad 6 runs it: Linux 4.19's system calls only
+          # (tests/compat/kernel419), the shared cache prepared without PAuth, its own panel.
+          - system: iphone
+            device: iPhone14,7
+            ipsw: https://updates.cdn-apple.com/2026FallFCS/c88fcdd7-5c0b-4f57-81f3-42fc081327fc/iPhone14,7_27.2.1_24B156_Restore.ipsw
+            restart: false
+            log: "input,missing,proc"
           - system: ipad
             device: iPad14,1
             ipsw: https://updates.cdn-apple.com/2026FallFCS/3817acb0-03ca-45b0-9e74-e37622c5d7a6/iPad_Fall_2021_27.2.1_24B156_Restore.ipsw
+            restart: true
+            log: "input,missing,proc"
+          - system: ipad-pad6
+            device: iPad14,1
+            ipsw: https://updates.cdn-apple.com/2026FallFCS/3817acb0-03ca-45b0-9e74-e37622c5d7a6/iPad_Fall_2021_27.2.1_24B156_Restore.ipsw
             restart: false
+            as_tablet: true
+            panel: "1800 2880 309"
             log: "input,missing,proc"
     env:
       L: ${{ github.workspace }}/work/local
