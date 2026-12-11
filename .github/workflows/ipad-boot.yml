@@ -7,7 +7,9 @@
 #
 # Systems, side by side (upstream's iPhone14,7 was the reference for touch: a tap opened
 # Settings there, run 48765539748; docs/mipados/testing.md):
-#   ipad       MipadOS's iPad14,1;
+#   ipad       MipadOS's iPad14,1, the iPad mini's own panel (1488 x 2266);
+#   ipad-screen  the same given the Xiaomi Pad 6's panel (1800 x 2880 at 309 ppi), as the
+#              app's display setting does: does iPadOS lay its Home Screen out there;
 #   ipad-419   the same as the Xiaomi Pad 6 runs it, as far as a runner can: a shared cache
 #              prepared for a processor without PAuth (FWPREP_AS_NO_PAUTH), and ikernel run
 #              under tests/compat/kernel419, where every system call newer than Linux 4.19
@@ -72,6 +74,11 @@ jobs:
             device: iPad14,1
             ipsw: https://updates.cdn-apple.com/2026FallFCS/3817acb0-03ca-45b0-9e74-e37622c5d7a6/iPad_Fall_2021_27.2.1_24B156_Restore.ipsw
             restart: true
+          - system: ipad-screen
+            device: iPad14,1
+            ipsw: https://updates.cdn-apple.com/2026FallFCS/3817acb0-03ca-45b0-9e74-e37622c5d7a6/iPad_Fall_2021_27.2.1_24B156_Restore.ipsw
+            restart: false
+            panel: "1800 2880 309"
           - system: ipad-419
             device: iPad14,1
             ipsw: https://updates.cdn-apple.com/2026FallFCS/3817acb0-03ca-45b0-9e74-e37622c5d7a6/iPad_Fall_2021_27.2.1_24B156_Restore.ipsw
@@ -118,6 +125,13 @@ jobs:
           rm -f "$L/fw.ipsw"
           du -sh "$L/root"
           cat "$L/root/System/Library/Caches/idroid/identity" 2>/dev/null || echo "(no identity file: the phone's)"
+          # The Xiaomi Pad 6's own panel, as the app's display setting writes it (PanelChoice.java).
+          if [ -n "${{ matrix.panel }}" ]; then
+            set -- ${{ matrix.panel }}
+            printf 'panel_width=%s\npanel_height=%s\npanel_ppi=%s\n' "$1" "$2" "$3" \
+              > "$L/root/System/Library/Caches/idroid/display"
+            cat "$L/root/System/Library/Caches/idroid/display"
+          fi
       - name: Boot
         run: |
           (cd "$L" && setsid $RUN --root root --panel-port 27042 --log input /sbin/launchd \
