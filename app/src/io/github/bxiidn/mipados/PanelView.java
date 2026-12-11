@@ -101,6 +101,11 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
         if (Build.VERSION.SDK_INT >= 29) updateGestureExclusion(getWidth(), getHeight());
     };
     private final Paint bitmapPaint = new Paint(Paint.FILTER_BITMAP_FLAG);
+    /** MipadOS: the panel's quarter turns in this view (PanelTurn), 0 for a phone's. */
+    private volatile int turn;
+    private final boolean ipad;
+    private final float[] point = new float[2];  // main thread: a touch's panel point
+    private final RectF upright = new RectF();   // guarded by lock: the panel's rectangle before its turn
     private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final int[] pointerOfFinger = new int[MAX_FINGERS];
     private boolean waking;            // main thread: the touch under way is the side button
@@ -125,6 +130,7 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
         Device device = Device.current(context);
         defaultAspect = device.aspect;
         watch = device == Device.WATCH;
+        ipad = device == Device.IPAD;
         readyAtLatest = watch ? WATCH_READY_MS : READY_AT_LATEST_MS;
         getHolder().addCallback(this);
         textPaint.setColor(Color.LTGRAY);
@@ -237,17 +243,27 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
         }
     }
 
-    /** The panel's rectangle: as large as fits, in the middle. */
+    /** The panel's rectangle: as large as fits, in the middle (turned where an iPad's panel is). */
     private void layoutScreen(int width, int height) {
         float aspect = defaultAspect;
+        int panelWidth, panelHeight;
         synchronized (lock) {
             if (frame != null) aspect = (float) frame.getWidth() / frame.getHeight();
-        }
-        float w = Math.min(width, height * aspect), h;
-        int panelWidth;
-        synchronized (lock) {
             panelWidth = frame != null ? frame.getWidth() : 0;
+            panelHeight = frame != null ? frame.getHeight() : 0;
         }
+        if (ipad) {
+            if (panelWidth == 0) {
+                int[] p = PanelChoice.panel(getContext(), Kernel.home(getContext()));
+                panelWidth = p[0];
+                panelHeight = p[1];
+                aspect = (float) p[0] / p[1];
+            }
+            turn = PanelTurn.inView(getContext(), panelWidth, panelHeight);
+        } else {
+            turn = 0;
+        }
+        if ((turn & 1) == 1) aspect = 1 / aspect;  // the panel lies across the view
         if (watch) {
             w *= WATCH_FILL;
             if (panelWidth == 0) panelWidth = Device.WATCH.panelWidth;
@@ -255,10 +271,14 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
             if (w >= 2 * panelWidth) w = (float) Math.floor(w / panelWidth) * panelWidth;
         }
         h = w / aspect;
-        pixelScale = panelWidth > 0 ? w / panelWidth : 0;
+        pixelScale = panelWidth > 0 ? ((turn & 1) == 1 ? h : w) / panelWidth : 0;
         float left = (width - w) / 2, top = (height - h) / 2;
         synchronized (lock) {
             screen.set(left, top, left + w, top + h);
+            // The bitmap is drawn upright into this rectangle, then turned about its middle.
+            if ((turn & 1) == 1) upright.set(screen.centerX() - h / 2, screen.centerY() - w / 2,
+                    screen.centerX() + h / 2, screen.centerY() + w / 2);
+            else upright.set(screen);
             outline.rewind();
             if (watch) outline.addRoundRect(screen, w * WATCH_CORNER, w * WATCH_CORNER, android.graphics.Path.Direction.CW);
         }
@@ -295,7 +315,7 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
         // A failure keeps the layer hidden here too: a relayout or a power update must not
         // bring it back over the reason.
         DisplayLink.alpha(this, failed ? 0 : alpha);
-        DisplayLink.panel(this, l, t, w, h, panelOn);
+        DisplayLink.panel(this, l, t, w, h, panelOn, turn);
     }
 
     private void draw() {
@@ -319,7 +339,16 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
                         // The frames the link brings are under the animation, which fades off them;
                         // the GPU's layer is over it and fades in instead (placeLayer), the animation
                         // whole under it.
-                        if (frame != null && panelOn && shown > 0) c.drawBitmap(frame, null, screen, bitmapPaint);
+                        if (frame != null && panelOn && shown > 0) {
+                            if (turn == 0) {
+                                c.drawBitmap(frame, null, screen, bitmapPaint);
+                            } else {
+                                c.save();
+                                c.rotate(90f * turn, screen.centerX(), screen.centerY());
+                                c.drawBitmap(frame, null, upright, bitmapPaint);
+                                c.restore();
+                            }
+                        }
                         if (splashStart != 0) drawSplash(c, splashTime(now), frame != null ? 1 - shown : 1);
                     }
                     c.restore();
@@ -581,24 +610,36 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
      * in mm of this screen. 5 mm of it are within the safe areas iOS keeps clear of controls
      * (the Home indicator's, the status bar's) on any phone's screen.
      */
-    private float atRim(float py) {
+    private float atRim(float v) {
         android.util.DisplayMetrics m = getResources().getDisplayMetrics();
         float dpi = m.ydpi >= 100 && m.ydpi <= 1000 ? m.ydpi : m.densityDpi;  // some report no ydpi
-        float band = RIM_MM / 25.4f * dpi;
+        float bandPx = RIM_MM / 25.4f * dpi;
+        float tall;  // the panel's height in this view's pixels
         synchronized (lock) {
-            if (py >= screen.bottom - band) return screen.bottom;
-            if (py <= screen.top + band) return screen.top;
-            return py;
+            tall = (turn & 1) == 1 ? screen.width() : screen.height();
         }
+        if (tall <= 0) return v;
+        float band = bandPx / tall;
+        if (v >= 1 - band) return 1f;
+        if (v <= band) return 0f;
+        return v;
     }
 
     private void send(long nanos, int finger, int phase, float px, float py) {
+        toPanel(px, py, point);
+        float u = point[0], v = point[1];
+        if (phase == PanelLink.DOWN) v = atRim(v);
+        link.touch(nanos, finger, phase, Math.max(0f, Math.min(1f, u)), Math.max(0f, Math.min(1f, v)));
+    }
+
+    /** The panel's point (0..1 from its top left) under a point of this view. */
+    private void toPanel(float px, float py, float[] out) {
         float x, y;
         synchronized (lock) {
             x = (px - screen.left) / screen.width();
             y = (py - screen.top) / screen.height();
         }
-        link.touch(nanos, finger, phase, Math.max(0f, Math.min(1f, x)), Math.max(0f, Math.min(1f, y)));
+        PanelTurn.toPanel(turn, x, y, out);
     }
 
     // ---- Android's back ----
@@ -630,7 +671,7 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
         backFinger = f;
         backEnding = false;
         backX = 0f;
-        backY = panelY(touchY);
+        backY = panelY(touchX, touchY);
         link.touch(0, f, PanelLink.DOWN, 0f, backY);  // at the rim: iOS sees a finger come in over the edge
         backMove(touchX, touchY);
         return true;
@@ -639,12 +680,9 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
     /** The finger moved: as far from the panel's left edge as it is from the edge it came in at. */
     void backMove(float touchX, float touchY) {
         if (!backHeld() || backEnding) return;
-        float x;
-        synchronized (lock) {
-            x = (touchX - screen.left) / screen.width();
-        }
-        backX = Math.max(0f, Math.min(1f, x));
-        backY = panelY(touchY);
+        toPanel(touchX, touchY, point);
+        backX = Math.max(0f, Math.min(1f, point[0]));
+        backY = Math.max(0f, Math.min(1f, point[1]));
         link.touch(0, backFinger, PanelLink.MOVE, backX, backY);
     }
 
@@ -687,10 +725,9 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
         return backFinger >= 0;
     }
 
-    private float panelY(float py) {
-        synchronized (lock) {
-            return Math.max(0f, Math.min(1f, (py - screen.top) / screen.height()));
-        }
+    private float panelY(float px, float py) {
+        toPanel(px, py, point);
+        return Math.max(0f, Math.min(1f, point[1]));
     }
 
     @Override
@@ -726,7 +763,7 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
             case MotionEvent.ACTION_POINTER_DOWN: {
                 int i = e.getActionIndex();
                 int f = fingerOf(e.getPointerId(i), true);
-                if (f >= 0) send(timeOf(e), f, PanelLink.DOWN, e.getX(i), atRim(e.getY(i)));
+                if (f >= 0) send(timeOf(e), f, PanelLink.DOWN, e.getX(i), e.getY(i));
                 break;
             }
             case MotionEvent.ACTION_MOVE:

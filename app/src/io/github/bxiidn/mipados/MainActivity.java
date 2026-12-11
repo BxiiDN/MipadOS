@@ -60,6 +60,13 @@ public final class MainActivity extends Activity {
             finish();
             return;
         }
+        // MipadOS: an iPad's panel is fixed to the glass (PanelTurn) and iPadOS turns its own
+        // picture by the motion sensors, so the window keeps the screen's natural orientation:
+        // no rotation of Android's, and no letterbox of a portrait-only app on landscape glass.
+        // A phone's or a watch's stays upright, as upstream's.
+        setRequestedOrientation(Device.current(this) == Device.IPAD
+                ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_NOSENSOR
+                : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
         BatteryLink.start(this);  // the phone's battery, for the iOS running here
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         // The whole screen, under the system bars and around a camera cutout, as the

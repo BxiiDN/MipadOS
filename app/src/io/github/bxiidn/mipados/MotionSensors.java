@@ -37,8 +37,22 @@ final class MotionSensors implements SensorEventListener {
     private final HandlerThread thread = new HandlerThread("motion-sensors");
     private final Handler handler;
 
+    /**
+     * MipadOS: quarter turns from the glass's natural axes (Android's sensors') to the panel's
+     * (iPadOS's), PanelTurn.onGlass: an upright iPad panel on landscape glass, one. Every vector
+     * and the attitude are turned by it, so that iPadOS sees the device as its panel lies.
+     */
+    private final int turn;
+    private final float[] scratch = new float[3];
+
     MotionSensors(Context context, PanelLink link) {
         this.link = link;
+        int t = 0;
+        if (Device.current(context) == Device.IPAD) {
+            int[] p = PanelChoice.panel(context, Kernel.home(context));
+            t = PanelTurn.onGlass(context, p[0], p[1]);
+        }
+        turn = t;
         manager = (SensorManager) context.getSystemService(Context.SENSOR_SERVICE);
         sensors[ACCELEROMETER] = manager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
         sensors[GYRO] = first(Sensor.TYPE_GYROSCOPE_UNCALIBRATED, Sensor.TYPE_GYROSCOPE);
@@ -102,9 +116,14 @@ final class MotionSensors implements SensorEventListener {
         // monotonic one (System.nanoTime), which stops while the phone sleeps.
         long nanos = e.timestamp - (SystemClock.elapsedRealtimeNanos() - System.nanoTime());
         Sensor s = e.sensor;
-        if (s == sensors[ACCELEROMETER]) link.sensor(nanos, ACCELEROMETER, -v[0] / G, -v[1] / G, -v[2] / G);
-        else if (s == sensors[GYRO]) link.sensor(nanos, GYRO, v[0], v[1], v[2]);
-        else if (s == sensors[MAGNETOMETER]) link.sensor(nanos, MAGNETOMETER, v[0], v[1], v[2]);
+        float[] w = scratch;
+        w[0] = v[0];
+        w[1] = v[1];
+        w[2] = v[2];
+        PanelTurn.vector(turn, w, 0);
+        if (s == sensors[ACCELEROMETER]) link.sensor(nanos, ACCELEROMETER, -w[0] / G, -w[1] / G, -w[2] / G);
+        else if (s == sensors[GYRO]) link.sensor(nanos, GYRO, w[0], w[1], w[2]);
+        else if (s == sensors[MAGNETOMETER]) link.sensor(nanos, MAGNETOMETER, w[0], w[1], w[2]);
     }
 
     @Override
@@ -139,6 +158,9 @@ final class MotionSensors implements SensorEventListener {
             m[3] = quaternion[0];
             if (Math.abs(e.timestamp - rateTime) < 100_000_000L) System.arraycopy(lastRate, 0, m, 4, 3);
             if (Math.abs(e.timestamp - accelerationTime) < 100_000_000L) System.arraycopy(lastAcceleration, 0, m, 7, 3);
+            PanelTurn.attitude(turn, m, 0);
+            PanelTurn.vector(turn, m, 4);
+            PanelTurn.vector(turn, m, 7);
             link.deviceMotion(e.timestamp - (SystemClock.elapsedRealtimeNanos() - System.nanoTime()), m);
         }
 
@@ -159,7 +181,9 @@ final class MotionSensors implements SensorEventListener {
         @Override
         public void onSensorChanged(SensorEvent e) {
             // iOS's acceleration, in g: gravity reads -1 along the way down.
-            float x = -e.values[0] / G, y = -e.values[1] / G, z = -e.values[2] / G;
+            float[] w = {e.values[0], e.values[1], e.values[2]};
+            PanelTurn.vector(turn, w, 0);
+            float x = -w[0] / G, y = -w[1] / G, z = -w[2] / G;
             float g = (float) Math.sqrt(x * x + y * y + z * z);
             if (g < 0.8f || g > 1.2f) return;  // moving, not held still
             int now = held;
