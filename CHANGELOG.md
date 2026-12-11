@@ -3,7 +3,7 @@
 MipadOS's own changes. Upstream iDroid's history is in the git log before the fork point
 (`7e59fc3`, "feat(sensors): motion sensors, device motion and screen rotation…").
 
-## Unreleased — first iPad build
+## 0.1.0-alpha.1 — 2026-12-11 — first iPad build (pre-release)
 
 ### Added
 - **iPad device profile**: iPadOS 27.2.1 (24B156) for the iPad mini (6th generation),

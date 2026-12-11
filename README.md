@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/BxiiDN/MipadOS/releases/latest">Download APK</a> ·
+  <a href="https://github.com/BxiiDN/MipadOS/releases">Download APK</a> ·
   <a href="docs/mipados/compatibility.md">Compatibility</a> ·
   <a href="docs/mipados/testing.md">Test results</a> ·
   <a href="docs/mipados/known-issues.md">Open issues</a> ·
@@ -73,7 +73,7 @@ and upstream's [docs/architecture.md](docs/architecture.md).
 
 ## Install
 
-1. Download `MipadOS-*.apk` from [Releases](https://github.com/BxiiDN/MipadOS/releases/latest)
+1. Download `MipadOS-*.apk` from [Releases](https://github.com/BxiiDN/MipadOS/releases)
    and install it. Later releases install over it (one permanent signing key).
 2. Open it and follow the guide: device check → allow child processes (Developer options →
    *Disable child process restrictions*) → firmware (download ~11 GB, or pick a local
