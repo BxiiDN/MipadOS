@@ -1,23 +1,30 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-# Boots iPadOS 27.2.1 (iPad14,1) under ikernel on an arm64 Linux runner, as test.yml's `guest`
-# job runs iOS programs there (IDROID_TARGET=local: ikernel needs nothing of Android's but the
-# kernel): the IPSW from Apple's server, `fwprep install -device iPad14,1`, then /sbin/launchd.
+# Boots iOS-family firmware under ikernel on an arm64 Linux runner (IDROID_TARGET=local: ikernel
+# needs nothing of Android's but the kernel): the IPSW from Apple's server, `fwprep install`,
+# /sbin/launchd, then tools/ci_panel.py watches the panel link, reads the Home Screen with OCR,
+# taps Settings by its label and looks for the Settings app's own page.
 #
-# What it proves, and what it cannot: launchd, backboardd and SpringBoard running as their own
-# processes, and the panel's frames (CPU rendering: a runner has no GPU), taken with
-# tools/panel.py while the system starts. Touch, sound, the Adreno 650 and the Xiaomi Pad 6's
-# own kernel are not here: those are proven on the tablet only (docs/mipados/TESTING.md).
+# Three systems, side by side:
+#   iphone     upstream's iPhone14,7, the reference: what touch does where upstream works;
+#   ipad       MipadOS's iPad14,1;
+#   ipad-419   the same as the Xiaomi Pad 6 runs it, as far as a runner can: a shared cache
+#              prepared for a processor without PAuth (FWPREP_AS_NO_PAUTH), and ikernel run
+#              under tests/compat/kernel419, where every system call newer than Linux 4.19
+#              answers ENOSYS.
 #
-# The screenshots are the run's artifact for a few days; nothing of the firmware is kept.
+# What a runner cannot show: the tablet's own kernel and Android's app sandbox, the Adreno 650,
+# the Kryo 585's missing instructions trapping. Those are the tablet's to prove
+# (docs/mipados/testing.md). The frames are the run's artifact for a few days; nothing of the
+# firmware is kept.
 name: iPad boot
 
 on:
   workflow_dispatch:
     inputs:
       minutes:
-        description: How long to let the system run
-        default: '18'
+        description: How long to let the first boot run
+        default: '20'
   push:
     branches: ['ci/ipad-boot']
 
@@ -26,7 +33,6 @@ permissions:
 
 env:
   NDK_VERSION: 29.0.14206865
-  IPSW_URL: https://updates.cdn-apple.com/2026FallFCS/3817acb0-03ca-45b0-9e74-e37622c5d7a6/iPad_Fall_2021_27.2.1_24B156_Restore.ipsw
 
 jobs:
   build:
@@ -42,19 +48,43 @@ jobs:
           command -v ninja >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q ninja-build; }
       - name: ikernel
         run: scripts/build.sh
+      - name: kernel419
+        run: |
+          CC="$ANDROID_NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android29-clang"
+          "$CC" -O2 -static -Wall -Werror -o build/android/kernel419 tests/compat/kernel419.c
       - uses: actions/upload-artifact@v7
         with:
           name: ikernel
-          path: build/android/ikernel
+          path: |
+            build/android/ikernel
+            build/android/kernel419
           if-no-files-found: error
 
   boot:
     needs: build
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 75
+    timeout-minutes: 80
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - system: iphone
+            device: iPhone14,7
+            ipsw: https://updates.cdn-apple.com/2026FallFCS/c88fcdd7-5c0b-4f57-81f3-42fc081327fc/iPhone14,7_27.2.1_24B156_Restore.ipsw
+            restart: false
+          - system: ipad
+            device: iPad14,1
+            ipsw: https://updates.cdn-apple.com/2026FallFCS/3817acb0-03ca-45b0-9e74-e37622c5d7a6/iPad_Fall_2021_27.2.1_24B156_Restore.ipsw
+            restart: true
+          - system: ipad-419
+            device: iPad14,1
+            ipsw: https://updates.cdn-apple.com/2026FallFCS/3817acb0-03ca-45b0-9e74-e37622c5d7a6/iPad_Fall_2021_27.2.1_24B156_Restore.ipsw
+            restart: false
+            as_tablet: true
     env:
       L: ${{ github.workspace }}/work/local
-      MINUTES: ${{ inputs.minutes || '18' }}
+      MINUTES: ${{ inputs.minutes || '20' }}
+      HOME_FILE: ${{ github.workspace }}/work/local/root/private/var/mobile/Library/SpringBoard/IconState.plist
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -67,52 +97,45 @@ jobs:
           path: build/android
       - name: Runner
         run: |
-          chmod 755 build/android/ikernel
+          chmod 755 build/android/ikernel build/android/kernel419
           uname -srm; nproc; free -g; df -h /
           grep -m1 -E '^Features' /proc/cpuinfo
-          mkdir -p "$L"
+          mkdir -p "$L" shots
+          sudo apt-get install -y -q tesseract-ocr >/dev/null && tesseract --version | head -1
+          if [ "${{ matrix.as_tablet }}" = true ]; then
+            echo "FWPREP_AS_NO_PAUTH=1" >> "$GITHUB_ENV"
+            echo "RUN=$PWD/build/android/kernel419 $PWD/build/android/ikernel" >> "$GITHUB_ENV"
+          else
+            echo "RUN=$PWD/build/android/ikernel" >> "$GITHUB_ENV"
+          fi
       - name: fwprep
         run: scripts/build-fwprep.sh host
       - name: IPSW
-        run: |
-          time curl -fsSL --retry 5 --retry-all-errors -C - -o "$L/fw.ipsw" "$IPSW_URL"
-          ls -l "$L/fw.ipsw"
-      - name: Install iPadOS
+        run: time curl -fsSL --retry 5 --retry-all-errors -C - -o "$L/fw.ipsw" "${{ matrix.ipsw }}"
+      - name: Install
         run: |
           set -o pipefail
-          time build/host/fwprep install -device iPad14,1 -local-ipsw -firmware "$L/firmware" \
+          time build/host/fwprep install -device "${{ matrix.device }}" -local-ipsw -firmware "$L/firmware" \
             -root "$L/root" -ikernel "$PWD/build/android/ikernel" < "$L/fw.ipsw" 2>&1 \
-            | grep -v '^progress ' | tail -60
+            | grep -v '^progress ' | tail -40
           rm -f "$L/fw.ipsw"
-          du -sh "$L/root"; df -h /
-          cat "$L/root/System/Library/Caches/idroid/identity" || true
-          plutil=python3; $plutil - "$L/root/System/Library/CoreServices/SystemVersion.plist" <<'EOF'
-          import plistlib, sys
-          sv = plistlib.load(open(sys.argv[1], 'rb'))
-          print({k: sv.get(k) for k in ("ProductName", "ProductVersion", "ProductBuildVersion")})
-          EOF
-      - name: OCR
-        run: sudo apt-get install -y -q tesseract-ocr >/dev/null && tesseract --version | head -1
+          du -sh "$L/root"
+          cat "$L/root/System/Library/Caches/idroid/identity" 2>/dev/null || echo "(no identity file: the phone's)"
       - name: Boot
         run: |
-          mkdir -p shots
-          start() {
-            (cd "$L" && setsid "$GITHUB_WORKSPACE/build/android/ikernel" --root root --panel-port 27042 \
-              /sbin/launchd >> boot.log 2>&1 < /dev/null & echo $! > "$L/ikernel.pid")
-          }
-          start
-          python3 tools/ci_panel.py shots --minutes "$MINUTES" \
-            --home-file "$L/root/private/var/mobile/Library/SpringBoard/IconState.plist" | tee shots/first-boot.txt
+          (cd "$L" && setsid $RUN --root root --panel-port 27042 --log input /sbin/launchd \
+            >> boot.log 2>&1 < /dev/null & echo $! > "$L/ikernel.pid")
+          python3 tools/ci_panel.py shots/first --minutes "$MINUTES" --home-file "$HOME_FILE" | tee shots/first-boot.txt
           {
-            echo "## iPadOS first boot on an arm64 runner (CPU rendering)"
-            echo '```'; grep -E '^(==|IconState|RESULT|\[home\]|\[after|tapping|no )' shots/first-boot.txt | tail -20; echo '```'
+            echo "## ${{ matrix.system }}: first boot (CPU rendering)"
+            echo '```'; grep -E '^(IconState|RESULT|the |\[home\]|tapping|no )' shots/first-boot.txt | tail -12; echo '```'
+            echo '```'; grep -a 'input: ' "$L/boot.log" | sed -E 's/ at [0-9.]+,[0-9.]+//' | sort | uniq -c | head -20; echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Restart (data kept)
+        if: matrix.restart
         run: |
           IK="$GITHUB_WORKSPACE/build/android/ikernel"
-          stat -c '%y %n' "$L/root/private/var/mobile/Library/SpringBoard/IconState.plist"
-          # As Android's force-stop does to the app, and scripts/device.sh's dkill: every process
-          # running this ikernel (each guest process is one), killed.
+          stat -c '%y %n' "$HOME_FILE"
           for round in $(seq 20); do
             n=0
             for p in $(ps -o pid= -u "$(id -u)"); do
@@ -124,30 +147,27 @@ jobs:
           done
           pgrep -x SpringBoard >/dev/null && { echo "SpringBoard still up after the kill"; exit 1; } || echo "stopped"
           sleep 3
-          T0=$(date +%s)
-          (cd "$L" && setsid "$GITHUB_WORKSPACE/build/android/ikernel" --root root --panel-port 27042 \
-            /sbin/launchd >> boot.log 2>&1 < /dev/null & echo $! > "$L/ikernel.pid")
-          for i in $(seq 300); do pgrep -x SpringBoard >/dev/null && break; sleep 1; done
-          echo "SpringBoard up $(( $(date +%s) - T0 )) s after the second start"
-          python3 tools/ci_panel.py shots/second --minutes 14 --every 30 \
-            --home-file "$L/root/private/var/mobile/Library/SpringBoard/IconState.plist" | tee shots/second-boot.txt
-          stat -c '%y %n' "$L/root/private/var/mobile/Library/SpringBoard/IconState.plist"
+          (cd "$L" && setsid $RUN --root root --panel-port 27042 --log input /sbin/launchd \
+            >> boot.log 2>&1 < /dev/null & echo $! > "$L/ikernel.pid")
+          python3 tools/ci_panel.py shots/second --minutes 14 --every 30 --home-file "$HOME_FILE" | tee shots/second-boot.txt
+          stat -c '%y %n' "$HOME_FILE"
           {
-            echo "## Second boot (same Data volume)"
-            echo "SpringBoard up $(( $(date +%s) - T0 )) s after the second start (measured at the end)"
-            echo '```'; grep -E '^(RESULT|\[home\])' shots/second-boot.txt | tail -5; echo '```'
+            echo "## ${{ matrix.system }}: second boot (same Data volume)"
+            echo '```'; grep -E '^(RESULT|the |\[home\])' shots/second-boot.txt | tail -5; echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Log
         if: always()
         run: |
-          tail -150 "$L/boot.log" || true
-          echo "--- crash-looping or missing:"; grep -aE 'exited|signal|missing|fatal|panic' "$L/boot.log" | sort | uniq -c | sort -rn | head -40 || true
-          pkill -f "build/android/ikernel" || true
+          echo "--- input"; grep -a 'input: ' "$L/boot.log" | head -60 || true
+          echo "--- kernel419 / ENOSYS"; grep -aiE 'kernel419|ENOSYS|errno 38|pidfd' "$L/boot.log" | sort | uniq -c | sort -rn | head -20 || true
+          echo "--- breakpoints, illegal instructions"
           grep -aE 'guest breakpoint|SIGILL|signal 4 ' "$L/boot.log" | sed -E 's/ pid [0-9]+//; s/ sp 0x[0-9a-f]+.*//' | sort | uniq -c | sort -rn | head -20 || true
+          echo "--- tail"; tail -60 "$L/boot.log" || true
+          pkill -9 -f "build/android/ikernel" || true
           cp "$L/boot.log" shots/ 2>/dev/null || true
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: ipad-boot-shots
+          name: boot-${{ matrix.system }}
           path: shots/
           retention-days: 5

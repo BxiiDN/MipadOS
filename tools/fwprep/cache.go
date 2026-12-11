@@ -510,10 +510,16 @@ func HostOptions() Options {
 	// The phone's build is GOOS=android, which "linux" does not match: NoPauth looks for
 	// both. Ldar is left as it was, so that this changes nothing on a phone with PAuth.
 	linux := runtime.GOOS == "linux" || runtime.GOOS == "android"
-	return Options{
+	o := Options{
 		Ldar:    runtime.GOOS == "linux" && runtime.GOARCH == "arm64" && !hostHWCap(hwcapLRCPC),
 		NoPauth: linux && runtime.GOARCH == "arm64" && !hostHWCap(hwcapPACA),
 	}
+	// MipadOS's CI: a cache prepared as for a processor without PAuth (the Snapdragon 870's),
+	// on a runner that has it, so that the boot runs the code the tablet runs.
+	if os.Getenv("FWPREP_AS_NO_PAUTH") != "" {
+		o.NoPauth = true
+	}
+	return o
 }
 
 const (
