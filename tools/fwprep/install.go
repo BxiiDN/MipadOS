@@ -44,6 +44,11 @@ const phoneDevice = "iPhone14,7"
 var firmwares = map[string]firmwareSet{
 	phoneDevice: {ipswSize, systemImage, systemSize, cryptexImage, cryptexSize, deviceTree, deviceTreeSize},
 	"Watch7,1":  {5578255034, "141-08453-168.dmg.aea", 5033164800, "", 0, "DeviceTree.n207sap.im4p", 39613},
+	// MipadOS: iPadOS 27.2.1 (24B156) for the iPad mini (6th generation), A15 / T8110 as the
+	// phone's: iPad_Fall_2021_27.2.1_24B156_Restore.ipsw, shared by iPad14,1 and iPad14,2,
+	// with a device tree for each. Measured from Apple's server by
+	// .github/workflows/ipad-audit.yml (whose same steps give the phone's numbers above).
+	"iPad14,1": {11076975641, "141-10472-224.dmg.aea", 8053063680, "141-09336-234.dmg.aea", 2415919104, "DeviceTree.j310ap.im4p", 40079},
 }
 
 // members are what install reads of the firmware's IPSW, the device tree first; the

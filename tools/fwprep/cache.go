@@ -350,10 +350,32 @@ var watchCodePatches = []codePatch{
 	{0x1C3C03CFC, []uint32{0xD503237F}, []uint32{0xD65F03C0}},
 }
 
-// The patches of the caches that have their own, by the UUID in the main file's header;
-// every other cache gets codePatches, which fail on a cache they were not made for.
+// MipadOS: the same two patches for the QuartzCore of iPadOS 27.2.1 (24B156, iPad14,1 and
+// iPad14,2). The iPad's cache is not the phone's (its UUID differs), but the build and the
+// chip are the same and QuartzCore's three functions sit at the phone's addresses
+// (.github/workflows/ipad-audit.yml: the symbols, looked up in both caches). Every word a
+// patch replaces is expected, so a cache that differs fails here rather than being
+// patched blind; the words replaced are kept (restoreFile), and ikernel puts them back
+// where the GPU's host runs (restore_replaced_words in kernel/loader.cpp).
+var ipadCodePatches = []codePatch{
+	// CA::WindowServer::AccelServer::renderer() -> b CA::WindowServer::Server::sw_renderer()
+	{0x184301BB4, []uint32{0xD503237F}, []uint32{branch(0x184301BB4, 0x1846713D8)}},
+	// CAMetalContextCreate(): mov x0, #0; ret
+	{0x1846BA540, []uint32{0xD503237F, 0xA9BE4FF4}, []uint32{0xD2800000, 0xD65F03C0}},
+}
+
+// The UUID of the phone's cache (iOS 27.2.1, 24B156, iPhone14,7), whose patches are
+// codePatches (ipad-audit.yml reads it from Apple's firmware beside the iPad's).
+const phoneCacheUUID = "2031cc2ca338374fac86d04d7e4b2b5c"
+
+// The patches of the caches that have their own, by the UUID in the main file's header.
+// Upstream gave every other cache codePatches; MipadOS gives them only to the phone's
+// cache and none to a cache it does not know: a patch with no expected words written at
+// another cache's address would break a function at random. Such a cache is prepared
+// without code patches (it then draws only where the GPU's host runs).
 var patchesByCache = map[string][]codePatch{
 	"5d2c3c24243038ad87c8de1e45cab89c": watchCodePatches,
+	"a9b5c49dec3a39079f126fb734da05a1": ipadCodePatches,
 }
 
 // selectCodePatches chooses the patches for the cache in dir, for the calls that follow.
@@ -371,12 +393,16 @@ func selectCodePatches(dir string) {
 	if _, err := f.ReadAt(uuid, 0x58); err != nil {
 		return
 	}
-	if p, ok := patchesByCache[fmt.Sprintf("%x", uuid)]; ok {
+	id := fmt.Sprintf("%x", uuid)
+	if p, ok := patchesByCache[id]; ok {
 		activePatches = p
 		replaced.Lock()
-		replaced.uuid = fmt.Sprintf("%x", uuid)
+		replaced.uuid = id
 		replaced.words = map[uint64]uint32{}
 		replaced.Unlock()
+	} else if id != phoneCacheUUID && os.Getenv("FWPREP_ANY_CACHE") == "" {
+		fmt.Fprintf(os.Stderr, "fwprep: no code patches known for the cache %s: prepared without them\n", id)
+		activePatches = nil
 	}
 }
 
