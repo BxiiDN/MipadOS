@@ -240,6 +240,9 @@ jobs:
           grep -aE '^ikernel: (fatal|guest process ends|abort_with_payload|terminate_with_payload|cannot load)' "$L/boot.log" -A2 | cut -c1-300 | head -40 || true
           n=$(grep -anE 'proc: pid [0-9]+ /System/Library/CoreServices/SpringBoard.app/SpringBoard exits' "$L/boot.log" | head -1 | cut -d: -f1)
           [ -n "$n" ] && sed -n "$((n + 1)),$((n + 24))p" "$L/boot.log" | grep -a 'frame' || true
+          echo "--- the boot after mount, in order (the first 50 proc lines from /sbin/mount on)"
+          n=$(grep -anE 'proc: .*/sbin/mount' "$L/boot.log" | head -1 | cut -d: -f1)
+          [ -n "$n" ] && sed -n "${n},\$p" "$L/boot.log" | grep -a '^proc: ' | head -50 | cut -c1-200 || true
           echo "--- all kills, by sender"
           grep -aoE 'proc: pid [0-9]+ [^ ]+ sends signal [0-9]+ to pid [0-9]+ [^ ]+' "$L/boot.log" | sed -E 's/pid [0-9]+ //g' | sort | uniq -c | sort -rn | head -20 || true
           echo "--- fatal messages"

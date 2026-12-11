@@ -23,6 +23,14 @@ answered).
 - Settings → **Graphics**: GPU (Turnip / the device's driver, where taken) or **CPU only**,
   to tell a boot that stops in the GPU path from one that stops in ikernel. A change stops
   iPadOS; the next start uses it. No Vulkan feature is reported other than as the driver does.
+- LRCPC2's `LDAPUR`/`LDAPURS*`/`STLUR*` are done in software where the processor lacks them
+  (the Kryo 585: LRCPC, no ILRCPC), as LDAPR already was, instead of stopping the process with
+  SIGILL (isatest). No SIGILL has been seen on the tablet; the shared cache is built for
+  arm64e's baseline.
+- In CI, after `/sbin/mount` launchd starts its boot tasks next (`prng_seedctl`, `tzinit`,
+  `sysstatuscheck`, `usermanagerd`, `xpcroleaccountd`, …: it continues each it spawned
+  suspended); on the tablet none of them was started, so launchd itself stops right after
+  mount there. The ZIP's thread dump will show where.
 - The proc log's lines carry the time since the boot began; the previous boot's log is kept as
   `ikernel.prev.log`; `boot-status.txt` records, minute by minute, whether the panel answered,
   the frames, whether the GPU is in use, the SpringBoard watchdog aborts and the last program
