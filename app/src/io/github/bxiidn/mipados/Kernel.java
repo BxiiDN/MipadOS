@@ -74,6 +74,10 @@ final class Kernel {
             cmd.add("--guest-env");
             cmd.add("CA_DISABLE_ASYNCHRONOUS=1");
         }
+        // MipadOS: every process's end and every kill in ikernel.log (--log proc: a line each),
+        // so that a boot that does not reach the Home Screen says why in the diagnostic ZIP.
+        cmd.add("--log");
+        cmd.add("proc");
         cmd.addAll(lines(new File(home, "ikernel.args")));
         java.util.List<String> program = lines(new File(home, "ikernel.run"));
         if (program.isEmpty()) cmd.add("/sbin/launchd"); else cmd.addAll(program);

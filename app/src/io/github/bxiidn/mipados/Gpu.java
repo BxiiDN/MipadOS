@@ -81,13 +81,16 @@ final class Gpu {
                 cmd.addAll(driver(c, turnip));
                 List<String> flags = Kernel.lines(new File(home, "gpu-host.args"));
                 if (flags.isEmpty()) cmd.add("-v"); else cmd.addAll(flags);
-                Collections.addAll(cmd, "--display", libs + "/libidroidrelay.so", SOCKET);
                 // MipadOS: the display's image reader the size of the iPad's panel (the host's
                 // default is the phone's, 1170 x 2532), or of the panel the display setting chose.
+                // An option, so before the socket: gpu-host takes the socket as its last argument
+                // and refused the whole line with the option after it (the tablet's gpu-host.log
+                // of v0.2.0-alpha.1: its usage, once a try).
                 if (Device.current(c) == Device.IPAD) {
                     int[] panel = PanelChoice.panel(c, home);
                     Collections.addAll(cmd, "--mode", panel[0] + "x" + panel[1]);
                 }
+                Collections.addAll(cmd, "--display", libs + "/libidroidrelay.so", SOCKET);
                 long from = log.length();
                 Process p = launch(cmd, dir, log);
                 // It listens once it has its device: a moment where there is one.
