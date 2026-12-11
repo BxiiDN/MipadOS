@@ -91,7 +91,7 @@ final class Gpu {
                 long from = log.length();
                 Process p = launch(cmd, dir, log);
                 // It listens once it has its device: a moment where there is one.
-                if (listens(p, log, from, SOCKET)) {
+                if (listens(p, log, from, SOCKET, 450)) {
                     Log.i(TAG, "the GPU's host is up (" + (turnip ? "Turnip" : "the device's driver") + ")");
                     remember(c, home, turnip);
                     return options(c, home);
@@ -120,7 +120,7 @@ final class Gpu {
             for (String l : java.nio.file.Files.readAllLines(log.toPath())) {
                 String t = l.trim();
                 String low = t.toLowerCase(java.util.Locale.ROOT);
-                if (low.contains("driver") || low.contains("missing") || low.contains("floor") || low.contains("below")
+                if (low.startsWith("mipados probe") || low.contains("driver") || low.contains("missing") || low.contains("floor") || low.contains("below")
                         || low.contains("no graphics device") || low.contains("vulkan") || low.contains("error")
                         || low.contains("refus") || low.contains("unsupported") || low.contains("failed"))
                     keep.add(t.length() > 300 ? t.substring(0, 300) + "..." : t);
@@ -153,10 +153,18 @@ final class Gpu {
                 cmd.add(host.getPath());
                 cmd.addAll(driver(c, turnip));
                 Collections.addAll(cmd, "-v", SOCKET + "-probe");
+                note(log, "MipadOS probe: " + (turnip ? "Turnip (--driver)" : "the device's own Vulkan driver"));
                 long from = log.length();
+                long t0 = System.nanoTime();
                 Process p = launch(cmd, dir, log);
-                boolean up = listens(p, log, from, SOCKET + "-probe");
+                // MipadOS: 45 s, not 15: a first start on the Xiaomi Pad 6 loads and checks the
+                // whole GPU path (reims-vgpu is 20 MB) before it listens.
+                boolean up = listens(p, log, from, SOCKET + "-probe", 450);
+                boolean alive = p.isAlive();
                 boolean ended = end(p);
+                note(log, "MipadOS probe: " + (up ? "listening" : alive ? "no listening line after "
+                        + (System.nanoTime() - t0) / 1_000_000_000L + " s (still running: timed out)"
+                        : "the host ended without listening") + (ended ? "" : "; it did not stop when asked"));
                 if (up) {
                     remember(c, home, turnip);
                     return Probe.YES;
@@ -241,6 +249,15 @@ final class Gpu {
         return p.waitFor(3, java.util.concurrent.TimeUnit.SECONDS);
     }
 
+    /** MipadOS: a line of the app's own in the host's log (which driver a try used, how it ended). */
+    private static void note(File log, String line) {
+        try (OutputStream out = new FileOutputStream(log, true)) {
+            out.write((line + "\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        } catch (IOException e) {
+            Log.w(TAG, "cannot write " + log, e);
+        }
+    }
+
     /** The host started in `dir`, its output added to `log`, its caches (compiled pipelines) under HOME. */
     private static Process launch(List<String> cmd, File dir, File log) throws IOException {
         ProcessBuilder b = new ProcessBuilder(cmd)
@@ -253,15 +270,15 @@ final class Gpu {
     }
 
     /**
-     * Whether the host listens on `socket` within 15 s, once it has its device, and is still
+     * Whether the host listens on `socket` within `tenths` tenths of a second, once it has its device, and is still
      * running then. A host that ends, even after saying it listens, or a driver the library
      * refuses (which it says, and then ends), is no. `from`: the log's length before the host
      * started, so that only its own output counts, however fast it comes.
      */
-    private static boolean listens(Process p, File log, long from, String socket)
+    private static boolean listens(Process p, File log, long from, String socket, int tenths)
             throws InterruptedException {
         String ready = "gpu-host: listening on " + socket + "\n";
-        for (int i = 0; i < 150; i++) {
+        for (int i = 0; i < tenths; i++) {
             // Its line first, then whether it runs: a host that ends after the line is no.
             boolean said = says(log, from, ready);
             if (!p.isAlive()) return false;
