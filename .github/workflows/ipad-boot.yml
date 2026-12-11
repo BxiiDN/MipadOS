@@ -76,11 +76,6 @@ jobs:
             restart: false
             # backboardd's own log (os_log to stderr): why a touch that reaches its queue is dropped.
             log: "input,trap --only backboardd --guest-env OS_ACTIVITY_DT_MODE=1"
-          - system: ipad-screen
-            device: iPad14,1
-            ipsw: https://updates.cdn-apple.com/2026FallFCS/3817acb0-03ca-45b0-9e74-e37622c5d7a6/iPad_Fall_2021_27.2.1_24B156_Restore.ipsw
-            restart: false
-            panel: "1800 2880 309"
     env:
       L: ${{ github.workspace }}/work/local
       MINUTES: ${{ inputs.minutes || '20' }}
@@ -135,6 +130,7 @@ jobs:
           (cd "$L" && setsid $RUN --root root --panel-port 27042 --log ${LOGARGS:-input} /sbin/launchd \
             >> boot.log 2>&1 < /dev/null & echo $! > "$L/ikernel.pid")
           python3 tools/ci_panel.py shots/first --minutes "$MINUTES" --home-file "$HOME_FILE" $SEARCH | tee shots/first-boot.txt
+          echo "tapped at about $(date -u +%T) UTC (the search's taps are in the minutes before)"
           {
             echo "## ${{ matrix.system }}: first boot (CPU rendering)"
             echo '```'; grep -E '^(IconState|RESULT|TRANSFORM|the |\[home\]|tapping|tap search|no )' shots/first-boot.txt | tail -20; echo '```'
@@ -169,10 +165,12 @@ jobs:
         run: |
           echo "--- input"; grep -a 'input: ' "$L/boot.log" | head -60 || true
           ls -la "$L/boot.log"
-          echo "--- backboardd's own words"
-          grep -a 'backboardd\[' "$L/boot.log" | grep -aiE 'touch|digitiz|hid|display|dispatch|drop|ignor|reject|palm|route|destination|contact|sender|service' \
-            | cut -c1-400 | sort | uniq -c | sort -rn | head -150 || true
-          echo "--- a sample of backboardd's lines"; grep -a 'backboardd\[' "$L/boot.log" | tail -40 | cut -c1-300 || true
+          echo "--- backboardd's own words: HID, touch, digitizer, display"
+          python3 tests/compat/oslog_records.py "$L/boot.log" backboardd '\[(HID|Touch|Digitizer|Event|Input)|touch|digitiz|contact|palm|reject|drop|ignor' | tail -250 || true
+          echo "--- backboardd, every category, the last 80"
+          python3 tests/compat/oslog_records.py "$L/boot.log" backboardd | tail -80 || true
+          echo "--- raw lines around the first [HID] record"
+          grep -a -m3 -A6 'backboardd\[.*\[HID\]' "$L/boot.log" | cut -c1-300 || true
           echo "--- a sample of other lines"; grep -av 'backboardd\[' "$L/boot.log" | sed -n '1000,1020p' | cut -c1-300 || true
           echo "--- kernel419 / ENOSYS"; grep -aiE 'kernel419|ENOSYS|errno 38|pidfd' "$L/boot.log" | sort | uniq -c | sort -rn | head -20 || true
           echo "--- breakpoints, illegal instructions"
