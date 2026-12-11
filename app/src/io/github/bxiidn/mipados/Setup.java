@@ -136,8 +136,29 @@ final class Setup {
         return Boolean.FALSE.equals(pauth) ? 10 : 13;
     }
 
+    /**
+     * MipadOS: a processor without pointer authentication (the Snapdragon 870's Kryo 585) on a
+     * kernel below 5.10 but at least 4.19 (the Xiaomi Pad 6's msm-4.19). Every host call
+     * ikernel makes exists in 4.19 (MADV_FREE 4.5, MAP_FIXED_NOREPLACE 4.17, memfd 3.17,
+     * seccomp TSYNC 3.17); pidfd_open/pidfd_getfd (5.3/5.6) have their /proc fallback
+     * (bsd_misc.cpp). Allowed, and shown as untested until a boot on such a kernel says.
+     */
+    static boolean kernelUntested(Boolean pauth) {
+        return Boolean.FALSE.equals(pauth) && !kernelVersionOk(kernelMinor(false)) && kernelAtLeast(4, 19);
+    }
+
+    static boolean kernelAtLeast(int wantMajor, int wantMinor) {
+        String[] v = kernelRelease().split("[.-]");
+        try {
+            int major = Integer.parseInt(v[0]), minor = Integer.parseInt(v[1]);
+            return major > wantMajor || (major == wantMajor && minor >= wantMinor);
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
     static boolean kernelOk(Boolean pauth) {
-        if (Boolean.FALSE.equals(pauth)) return kernelVersionOk(kernelMinor(false));
+        if (Boolean.FALSE.equals(pauth)) return kernelVersionOk(kernelMinor(false)) || kernelUntested(pauth);
         // 5.13+, or a kernel with the prctl backported (Android 5.10 GKI). No key is
         // selected, so this process's key state does not change.
         try {

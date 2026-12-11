@@ -24,6 +24,7 @@
     <string name="device_kernel">Linux 内核</string>
     <string name="device_kernel_ok">%1$s</string>
     <string name="device_kernel_bad">%1$s：需要 %2$s 或更新。系统更新也许能带来新内核。</string>
+    <string name="device_kernel_untested">%1$s：低于已测试的最低版本 5.10。MipadOS 所用的系统调用在此版本中都存在，允许继续，但尚未验证。</string>
     <string name="device_kernel_bad_pac">未找到具有所需 PAC 功能的内核。</string>
     <string name="device_memory">内存</string>
     <string name="device_memory_ok">%1$s</string>
