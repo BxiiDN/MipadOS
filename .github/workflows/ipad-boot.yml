@@ -70,6 +70,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - system: iphone
+            device: iPhone14,7
+            ipsw: https://updates.cdn-apple.com/2026FallFCS/c88fcdd7-5c0b-4f57-81f3-42fc081327fc/iPhone14,7_27.2.1_24B156_Restore.ipsw
+            restart: false
+            log: "input,trap --only backboardd --guest-env OS_ACTIVITY_DT_MODE=1"
           - system: ipad
             device: iPad14,1
             ipsw: https://updates.cdn-apple.com/2026FallFCS/3817acb0-03ca-45b0-9e74-e37622c5d7a6/iPad_Fall_2021_27.2.1_24B156_Restore.ipsw
