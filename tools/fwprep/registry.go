@@ -497,16 +497,18 @@ func buildRegistry(dt *dtNode, camera bool) *regNode {
 			chain: append([]string{"IOMobileFramebufferShim", "IOMobileFramebuffer"}, base...), planes: 1, id: id.take(),
 			props: vDict{{"IOClass", vStr("IOMobileFramebufferShim")}, {"IOProviderClass", vStr("AppleARMIODevice")},
 				{"IOUserClientClass", vStr("IOMobileFramebufferUserClient")}, {"IOMFBDisplayExternal", vBool(false)}}})
-		// A backlight the display coprocessor drives (the iPad mini's LCD: its backlight node
-		// names a dcp-brightness-node, and nothing in the tree has backlight-control) is the
-		// framebuffer's: CoreBrightness, which looks for the service with backlight-control,
-		// builds its display's container on it. Without one every DisplayMode set fails ("No
-		// container for handle Display(id: 1)") and SpringBoard's backlight host waits on its
-		// transition to ActiveOn until its watchdog aborts it, again after every relaunch
-		// (docs/mipados/testing.md §9; with it, no abort: iPad boot run 48868336049). The
-		// iPhone needs none: no service there has backlight-control either (match: 0), and its
-		// tree has a core-brightness node, which the iPad's lacks.
-		if bl := find(tree, "backlight"); bl != nil {
+		// A backlight the display coprocessor drives, with no core-brightness node (the iPad
+		// mini's LCD: its backlight node names a dcp-brightness-node; nothing in the tree has
+		// backlight-control) is the framebuffer's: CoreBrightness, which looks for the service
+		// with backlight-control, builds its display's container on it. Without one every
+		// DisplayMode set fails ("No container for handle Display(id: 1)") and SpringBoard's
+		// backlight host waits on its transition to ActiveOn until its watchdog aborts it, again
+		// after every relaunch (docs/mipados/testing.md §9). With it: no abort, no "No
+		// container", Settings opened, in every iPad boot of runs 48868336049 and 48871604772.
+		// The iPhone's tree also names a dcp-brightness-node but has a core-brightness node,
+		// which CoreBrightness uses; given the framebuffer's backlight-control too, its
+		// backboardd faulted (run 48871604772), so a tree with core-brightness is left alone.
+		if bl := find(tree, "backlight"); bl != nil && find(tree, "core-brightness") == nil {
 			if _, i := bl.props.get("dcp-brightness-node"); i >= 0 {
 				if _, j := bl.props.get("backlight-control"); j < 0 {
 					fb := disp0.children[len(disp0.children)-1]

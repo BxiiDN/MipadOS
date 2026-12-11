@@ -282,7 +282,7 @@ def turn_test(s, frames, label, out):
     for orientation in (4, 3):
         panel.sensor(s, panel.ORIENTATION, float(orientation))
         print(f"orientation {orientation} sent")
-        time.sleep(25)
+        time.sleep(40)
         path = os.path.join(out, f"turn-{orientation}.png")
         if not save(frames, path):
             continue
@@ -290,7 +290,7 @@ def turn_test(s, frames, label, out):
         print(f"orientation {orientation}: read best turned {deg} degrees ({hits} Home labels)")
         if deg in (90, 270) and hits >= 3:
             got["landscape"] = True
-            if orientation == 4 and not got["opened_landscape"]:
+            if not got["opened_landscape"]:
                 got["opened_landscape"] = tap_turned(s, frames, words, label, deg, path, out)
                 swipe_home_turned(s, deg)
                 time.sleep(20)

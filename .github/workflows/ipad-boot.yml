@@ -70,7 +70,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # The framebuffer carries backlight-control on the iPad (tools/fwprep/registry.go), for
+          # The framebuffer carries backlight-control on the iPad, not the iPhone (registry.go), for
           # SpringBoard's backlight watchdog (testing.md §9): three iPad boots - two as the Xiaomi
           # Pad 6 runs it (one with backboardd's os_log: is CoreBrightness's container there),
           # one at the iPad mini's panel booting twice - each also held landscape (--turn); and
