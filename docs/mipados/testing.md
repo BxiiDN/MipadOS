@@ -59,6 +59,22 @@ Run: [iPad boot #48748408354](https://github.com/BxiiDN/MipadOS/actions/runs/487
 - Breakpoints (`brk`) in the log, none in SpringBoard or backboardd: CalculatorWidget,
   LauncherControlExtension, bluetoothd, SBRendererService, chronod, coreservicesd.
 
+## 3b. Stricter rerun — Home Screen VERIFIED in both boots; touch NOT working in CI
+
+Run: [iPad boot #48752376697](https://github.com/BxiiDN/MipadOS/actions/runs/48752376697).
+
+- First boot: layout written at t+184 s; the Home Screen's labels read by OCR at t+546 s
+  (`9:28AM Fri Dec 11 … Games TV News Settings`).
+- Tap on the Settings icon: for two minutes after it no frame showed any word of the
+  Settings app (the News widget filled in meanwhile). **The app did not open.**
+- Second boot (every ikernel process killed first): SpringBoard up 1 s after the start,
+  Home Screen labels read at t+451 s, `IconState.plist` unchanged (09:23:03) — the Data
+  volume carried over. A tap there changed no frame at all in two minutes.
+- So: touches sent over the panel link did not reach iPadOS as a tap on the runner. The
+  touch path is upstream's generic HID digitizer (`fwprep` registry + `touch_from_host`),
+  which works for iOS on phones; why iPadOS does not act on it here is open
+  ([known-issues.md](known-issues.md) #1).
+
 ## 4. On the Xiaomi Pad 6 — NOT YET RUN
 
 Nothing in this section is proven yet. The procedure, with what each step must show:

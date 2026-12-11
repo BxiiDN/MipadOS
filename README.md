@@ -37,7 +37,10 @@ upstream verified carries over, instead of an iPhone dressed up as an iPad.
 | --- | --- |
 | iPad firmware chosen by audit (iPad14,1, A15/T8110, 24B156) | done — measured from Apple's server |
 | `fwprep install` of iPadOS 27.2.1 | verified in CI (arm64 Linux) |
-| launchd / backboardd / SpringBoard / Home Screen | see [testing.md](docs/mipados/testing.md) |
+| launchd / backboardd / SpringBoard running | verified in CI (arm64 Linux) |
+| iPadOS Home Screen drawn (CPU rendering), read by OCR | verified in CI, first and second boot |
+| Data kept across a restart | verified in CI (Home Screen layout not rebuilt) |
+| Touch from the panel link opening an app | **not working yet** in CI — top open issue |
 | Snapdragon 870 (no PAC, kernel 4.19) | allowed by the device check as *untested*; needs the tablet |
 | Adreno 650 hardware rendering (Turnip fallback carried) | untested on the tablet |
 | Touch, sound, sensors, network on the tablet | inherited from upstream, untested on the tablet |

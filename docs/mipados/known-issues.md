@@ -3,6 +3,15 @@
 What is not done or not proven yet, most important first. Upstream's own list is
 [KNOWN-ISSUES.md](../../KNOWN-ISSUES.md); everything in it applies here too.
 
+## Found in CI
+
+0. **Touch does not reach iPadOS on the arm64 runner.** iPadOS boots to its Home Screen
+   (read by OCR in both boots), but a tap sent over ikernel's panel link on the Settings
+   icon did not open it ([testing.md](testing.md) §3b). Next: a boot with ikernel's touch
+   log (`--log frames` prints `touches:`), checking that backboardd opened the
+   `Touchscreen` service and that its events reach SpringBoard; compare with the same run
+   on the iPhone firmware. Until then touch on the tablet is expected to fail the same way.
+
 ## Not yet proven on the Xiaomi Pad 6
 
 1. **No run on the tablet yet.** Everything below the firmware's install (ikernel on msm-4.19
