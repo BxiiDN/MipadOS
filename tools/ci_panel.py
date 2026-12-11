@@ -160,6 +160,9 @@ def main():
     ap.add_argument("--tap-search", action="store_true",
                     help="tap the label's icon through each turn and mirror of the panel's axes, to find the one "
                          "the system reads touches in")
+    ap.add_argument("--turn", action="store_true",
+                    help="then hold the tablet landscape (the orientation sensor): does iPadOS turn its picture, and "
+                         "does a tap open the app there")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     start = time.time()
@@ -236,8 +239,106 @@ def main():
                     not ({t.lower().strip(".,:") for t, *_ in back} & SETTINGS_WORDS - {"apple", "search"}):
                 result["back"] = True
                 break
+    if a.turn and result["home"]:
+        result.update(turn_test(s, frames, a.tap, a.out))
+    print(f"sensors the system asked for (sensor: microseconds): {dict(panel.SENSOR_RATES)}")
     print("RESULT " + " ".join(f"{k}={'yes' if v else 'no'}" for k, v in result.items()))
     return 0
+
+
+# Labels of the iPad's Home Screen (its first page and Dock), to tell a picture read upright.
+HOME_WORDS = {"facetime", "files", "reminders", "maps", "home", "camera", "app", "store", "books",
+              "games", "tv", "news", "settings", "photos", "mail", "safari", "messages", "music", "notes",
+              "calendar", "clock"}
+
+
+def rotated(path, degrees):
+    """The PNG turned clockwise by `degrees` (ImageMagick), for OCR of a picture drawn sideways."""
+    out = path[:-4] + f"-r{degrees}.png"
+    subprocess.run(["convert", path, "-rotate", str(degrees), out], check=False)
+    return out if os.path.exists(out) else None
+
+
+def read_turned(path):
+    """The picture read at each quarter turn: (degrees, words, how many Home labels)."""
+    best = None
+    for deg in (0, 90, 270, 180):
+        q = path if deg == 0 else rotated(path, deg)
+        if not q:
+            continue
+        words = ocr(q)
+        hits = len({t.lower().strip(".,:") for t, *_ in words} & HOME_WORDS)
+        print(f"  turned {deg}: {hits} Home labels: {' '.join(t for t, *_ in words if len(t) > 1)[:300]}")
+        if best is None or hits > best[2]:
+            best = (deg, words, hits)
+    return best
+
+
+def turn_test(s, frames, label, out):
+    """iPadOS turned by the orientation sensor: the tablet held landscape (UIDeviceOrientation 4,
+    then 3), the Home Screen read in the picture turned back, and an app opened by a tap there;
+    then portrait again. A panel stays upright on the glass: iPadOS turns its own picture."""
+    got = {"landscape": False, "opened_landscape": False}
+    for orientation in (4, 3):
+        panel.sensor(s, panel.ORIENTATION, float(orientation))
+        print(f"orientation {orientation} sent")
+        time.sleep(25)
+        path = os.path.join(out, f"turn-{orientation}.png")
+        if not save(frames, path):
+            continue
+        deg, words, hits = read_turned(path)
+        print(f"orientation {orientation}: read best turned {deg} degrees ({hits} Home labels)")
+        if deg in (90, 270) and hits >= 3:
+            got["landscape"] = True
+            if orientation == 4 and not got["opened_landscape"]:
+                got["opened_landscape"] = tap_turned(s, frames, words, label, deg, path, out)
+                swipe_home_turned(s, deg)
+                time.sleep(20)
+    panel.sensor(s, panel.ORIENTATION, 1.0)
+    time.sleep(20)
+    save(frames, os.path.join(out, "turn-back.png"))
+    return got
+
+
+def to_panel(deg, x, y):
+    """A point (0..1) of the picture turned clockwise by `deg`, in the panel's own (0..1)."""
+    if deg == 90:
+        return y, 1 - x
+    if deg == 270:
+        return 1 - y, x
+    if deg == 180:
+        return 1 - x, 1 - y
+    return x, y
+
+
+def tap_turned(s, frames, words, label, deg, path, out):
+    with frames.cond:
+        w, h = frames.last[0], frames.last[1]
+    tw, th = (h, w) if deg in (90, 270) else (w, h)
+    for t, x, y, bw, bh, conf in words:
+        if t.lower().strip(".,:") == label.lower():
+            u, v = to_panel(deg, (x + bw / 2) / tw, max(0.0, (y - 2.2 * bh) / th))
+            print(f"landscape: tapping '{t}' at panel {u:.3f},{v:.3f}")
+            tap_at(s, u, v)
+            for k in range(12):
+                time.sleep(10)
+                p = os.path.join(out, f"turn-app-{k:02d}.png")
+                if not save(frames, p):
+                    continue
+                q = rotated(p, deg) or p
+                seen = {t.lower().strip(".,:") for t, *_ in ocr(q)} & SETTINGS_WORDS
+                print(f"  landscape after tap +{10 * (k + 1)}s: {sorted(seen)}")
+                if len(seen) >= 2:
+                    return True
+            return False
+    print(f"landscape: no '{label}' read")
+    return False
+
+
+def swipe_home_turned(s, deg):
+    x0, y0 = to_panel(deg, 0.5, 0.995)
+    x1, y1 = to_panel(deg, 0.5, 0.55)
+    swipe(s, x0, y0, x1, y1)
 
 
 if __name__ == "__main__":

@@ -126,7 +126,7 @@ jobs:
           uname -srm; nproc; free -g; df -h /
           grep -m1 -E '^Features' /proc/cpuinfo
           mkdir -p "$L" shots
-          sudo apt-get install -y -q tesseract-ocr >/dev/null && tesseract --version | head -1
+          sudo apt-get install -y -q tesseract-ocr imagemagick >/dev/null && tesseract --version | head -1
           case "${{ matrix.device }}" in iPad*) echo "SEARCH=--tap-search" >> "$GITHUB_ENV" ;; esac
           if [ "${{ matrix.as_tablet }}" = true ]; then
             echo "FWPREP_AS_NO_PAUTH=1" >> "$GITHUB_ENV"
@@ -161,7 +161,8 @@ jobs:
             >> boot.log 2>&1 < /dev/null & echo $! > "$L/ikernel.pid")
           # The runner's busiest processes every 15 s (guest programs carry their own names).
           (while sleep 15; do echo "== $(date -u +%T) load $(cut -d' ' -f1-3 /proc/loadavg)"; top -b -n1 -w 160 | sed -n 8,15p; done > shots/top.txt 2>&1 &)
-          python3 tools/ci_panel.py shots/first --minutes "$MINUTES" --home-file "$HOME_FILE" $SEARCH | tee shots/first-boot.txt
+          TURN=; case "${{ matrix.system }}" in ipad*) TURN=--turn ;; esac
+          python3 tools/ci_panel.py shots/first --minutes "$MINUTES" --home-file "$HOME_FILE" $SEARCH $TURN | tee shots/first-boot.txt
           echo "tapped at about $(date -u +%T) UTC (the search's taps are in the minutes before)"
           {
             echo "## ${{ matrix.system }}: first boot (CPU rendering)"

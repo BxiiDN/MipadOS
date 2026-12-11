@@ -44,11 +44,18 @@ def recv_exact(s, n):
     return bytes(buf)
 
 
+# The sensors the system asked for, newest rate: {sensor: microseconds} (0: off).
+SENSOR_RATES = {}
+SENSOR = 0x4E534449  # 'IDSN'
+ORIENTATION = 5  # UIDeviceOrientation: 1 portrait, 2 upside down, 3 landscape left, 4 right
+
+
 def read_message(s):
     """('frame', (w, h, seq, rgba)) or ('power', on). Motion sensor rates (this has no
-    sensors to send samples of) are passed over."""
+    sensors to send samples of) are passed over, and kept in SENSOR_RATES."""
     magic, a, b, c = struct.unpack("<4I", recv_exact(s, 16))
     while magic == SENSOR_RATE:
+        SENSOR_RATES[a] = b
         magic, a, b, c = struct.unpack("<4I", recv_exact(s, 16))
     if magic == POWER:
         return "power", bool(a)
@@ -99,6 +106,11 @@ def write_png(path, w, h, rgba):
     with open(path, "wb") as f:
         f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0)) +
                 chunk(b"IDAT", zlib.compress(rows, 3)) + chunk(b"IEND", b""))
+
+
+def sensor(s, which, x, y=0.0, z=0.0):
+    """A sensor's sample, as the app sends it (PanelLink.sensor): the orientation is x."""
+    s.sendall(struct.pack("<2I3f", SENSOR, which, x, y, z))
 
 
 def touch(s, phase, x, y, finger=0):
