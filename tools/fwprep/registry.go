@@ -504,7 +504,8 @@ func buildRegistry(dt *dtNode, camera bool) *regNode {
 		// container for handle Display(id: 1)") and SpringBoard's backlight host waits on its
 		// transition to ActiveOn until its watchdog aborts it, again after every relaunch
 		// (docs/mipados/testing.md §9; with it, no abort: iPad boot run 48868336049). The
-		// iPhone's backlight node has backlight-control itself and is left alone.
+		// iPhone needs none: no service there has backlight-control either (match: 0), and its
+		// tree has a core-brightness node, which the iPad's lacks.
 		if bl := find(tree, "backlight"); bl != nil {
 			if _, i := bl.props.get("dcp-brightness-node"); i >= 0 {
 				if _, j := bl.props.get("backlight-control"); j < 0 {
