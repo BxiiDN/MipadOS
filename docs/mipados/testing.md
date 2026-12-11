@@ -75,23 +75,25 @@ Run: [iPad boot #48752376697](https://github.com/BxiiDN/MipadOS/actions/runs/487
   which works for iOS on phones; why iPadOS does not act on it here is open
   ([known-issues.md](known-issues.md) #1).
 
-## 5. v0.2: the touch path, iPhone against iPad — iPhone VERIFIED, iPad NOT YET
+## 5. v0.2: the touch path — VERIFIED in CI on the iPad (CPU rendering, no tablet), when SpringBoard stays up
 
-Run: [iPad boot #48765539748](https://github.com/BxiiDN/MipadOS/actions/runs/48765539748),
-ikernel `--log input`.
+A tap sent over ikernel's panel link on the Settings icon, found by OCR, opens Settings on
+iPadOS 27.2.1 / iPad14,1; a swipe up from the bottom edge goes back to the Home Screen.
 
-- **iPhone14,7 (reference)**: a tap on the Settings icon by its OCR position opened Settings
-  (its page read: `Airplane Mode, Wi-Fi, Bluetooth, General, Accessibility, Battery…`, 30 s
-  after the tap). The harness and ikernel's touch path work.
-- **iPad14,1**: backboardd opens the `touchscreen` HID service and every touch reaches its
-  queue (`input: touch … -> the touchscreen's queue`), and nothing happens on the screen.
-- [Run #48768317492](https://github.com/BxiiDN/MipadOS/actions/runs/48768317492): the tap sent
-  through each of the 8 turns and mirrors of the axes: none opened Settings. Not an
-  orientation problem.
-- [Run #48775930018](https://github.com/BxiiDN/MipadOS/actions/runs/48775930018), backboardd's
-  os_log: `[HID] ignoring connection; bundleID is missing (or invalid) from the attributes:
-  IOHIDEventSystemConnection … process:SpringBoard type:Passive … caller:PencilKit` (and the
-  same for poster extensions); `[EventDelivery]` records at the tap. Being followed up (§9).
+- [Run #48793633736](https://github.com/BxiiDN/MipadOS/actions/runs/48793633736): the Home
+  Screen read at t+552 s; tapped at 0.738,0.638; 40 s later the page read `Settings, Apple
+  Account, Airplane Mode, Wi-Fi, Bluetooth, Battery, General, Accessibility, Appearance, Apple
+  Pencil` (the iPad's own Settings: *Apple Pencil*); after the swipe home, the Home Screen
+  again. `RESULT home=yes opened=yes back=yes`.
+- The same in [#48790773876](https://github.com/BxiiDN/MipadOS/actions/runs/48790773876),
+  [#48796347414 (ipad)](https://github.com/BxiiDN/MipadOS/actions/runs/48796347414),
+  [#48805773738 (ipad-again)](https://github.com/BxiiDN/MipadOS/actions/runs/48805773738) and
+  [#48816188109 (ipad)](https://github.com/BxiiDN/MipadOS/actions/runs/48816188109); the
+  iPhone14,7 opens Settings in every run ([#48825901242](https://github.com/BxiiDN/MipadOS/actions/runs/48825901242)).
+- **Where it fails, SpringBoard is not up**: see §9. The earlier failures (§3b; runs
+  48765539748, 48768317492, 48775930018 — eight turns and mirrors of the axes tried, none
+  opened Settings) were all boots in which SpringBoard was starting again every minute; the
+  touches reached backboardd's queue every time (`--log input`).
 
 ## 6. v0.2: iPadOS on the Xiaomi Pad 6's own panel — VERIFIED (CPU rendering, no tablet)
 
@@ -120,6 +122,30 @@ and [#48768317492](https://github.com/BxiiDN/MipadOS/actions/runs/48768317492).
 Run: Test workflow `local` job, [#48768317621](https://github.com/BxiiDN/MipadOS/actions/runs/48768317621),
 `tests/host/isatest`: RETAB → RET, BLRAA x1 → BLR x1, AUTIA → NOP, BRAAZ x19 → BR x19, each
 emulated first with the right result; the page stays `r-x`; four sites rewritten.
+
+## 9. v0.2: SpringBoard's backlight watchdog on the iPad — FOUND, NOT FIXED
+
+In about half the boots at the iPad mini's panel (1488 × 2266) and in every boot with another
+panel (1800 × 2880, 744 × 1133: 6 of 6), SpringBoard aborts every minute or so and launchd
+starts it again; a tap then never reaches a SpringBoard that takes touches. Never on the
+iPhone. What the runs show ([#48820887243](https://github.com/BxiiDN/MipadOS/actions/runs/48820887243),
+`--log proc` and the os_log of both programs):
+
+- Each SpringBoard ends in `abort_with_payload` (namespace 32, code 0xb): `BLS CB_DM watchdog:
+  OSDI:…:LCD transitionToDisplayMode:ActiveOn withDuration:0.185000s` — the backlight host in
+  SpringBoard (BacklightServicesHost, a `dispatch_after` timer; frames named by
+  `tools/dsc_sym.py`) waits 14 s, three times, for CoreBrightness to finish turning the display
+  on. No crash report is written; no process sends it a signal.
+- backboardd's CoreBrightness: `CBBrightnessBroadcaster init failed`, `Modules not ready`, and
+  every `DisplayMode` SpringBoard sets fails with `No container for handle Display(id: 1)`.
+  CoreBrightness looks the backlight up by `backlight-control` and finds no service. The
+  iPhone's device tree has a `core-brightness` node; the iPad's has none.
+- Not the cause: the panel's size as drawing time (the runner's load is alike in passing and
+  failing boots, #48816188109), the device tree's `backlight` node (dropped: the same aborts,
+  #48810330614).
+- Tried: an `AppleARMBacklight` service with `backlight-control` on the iPad's `backlight`
+  node. The iPhone still boots and opens Settings with it; on the iPad backboardd faults
+  (SIGSEGV) every two minutes and nothing is drawn (#48825901242). <!--BACKLIGHT-->
 
 ## 4. On the Xiaomi Pad 6 — NOT YET RUN
 
