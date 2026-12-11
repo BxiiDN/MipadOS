@@ -114,6 +114,9 @@ and [#48768317492](https://github.com/BxiiDN/MipadOS/actions/runs/48768317492).
   ENOSYS: pidfd_*, clone3, close_range, openat2, faccessat2, io_uring…), the shared cache
   prepared with `FWPREP_AS_NO_PAUTH`: launchd, backboardd and SpringBoard up at the first check,
   Home Screen layout at t+184 s, its labels read at t+456 s — as without the filter.
+- With v0.2's kernel (fileports over SCM_RIGHTS, the PAC rewrite) and the tablet's own panel
+  (1800 × 2880): Home Screen read in every `ipad-pad6` boot (#48796347414, #48801091523,
+  #48805773738, #48810330614).
 - Not shown by a runner: the tablet's own kernel behaviour, Android's app sandbox, the Kryo 585
   trapping on PAC/JSCVT. The probe (`libmipadosprobe.so`) is what tries those on the tablet.
 
@@ -145,16 +148,25 @@ iPhone. What the runs show ([#48820887243](https://github.com/BxiiDN/MipadOS/act
   #48810330614).
 - Tried: an `AppleARMBacklight` service with `backlight-control` on the iPad's `backlight`
   node. The iPhone still boots and opens Settings with it; on the iPad backboardd faults
-  (SIGSEGV) every two minutes and nothing is drawn (#48825901242). <!--BACKLIGHT-->
+  (SIGSEGV) every two minutes and nothing is drawn (#48825901242). The fault is a null
+  pointer read inside CoreBrightness (`CoreBrightness + 0xeab20`, #48831079347): its LCD path
+  needs something of the backlight this registry does not give yet. The service is not in
+  v0.2.0-alpha.1.
+- What this means on the tablet: until it is fixed, touch works only in a boot where SpringBoard
+  stays up. Where the Home Screen does not respond, restarting the app (or Settings → Display →
+  the iPad mini's panel, the one that passed in CI) is the workaround to try.
 
 ## 4. On the Xiaomi Pad 6 — NOT YET RUN
 
-Nothing in this section is proven yet. The procedure, with what each step must show:
+Nothing in this section is proven yet. Without ADB, every step's evidence is in the app's
+Settings → Share logs: `mipados-diagnostics-*.zip` (the probe's report `host-probe.txt`,
+`/proc/cpuinfo`, `/proc/version`, `display.txt`, `gpu-probe.log`, `gpu-host.log`, ikernel's
+log and crash reports). The procedure, with what each step must show:
 
 | Step | Proof |
 | --- | --- |
 | Install the release APK | `adb install -r MipadOS-*.apk` succeeds; a second release installs over it |
-| Device check | the guide's items: CPU (amber: emulated PAC/JSCVT), kernel 4.19 (amber), memory, storage |
+| Device check | the guide's items: CPU (amber: emulated PAC/JSCVT), kernel by the probe (`host-probe.txt`: VERDICT ok / ok-with-fallbacks), memory, storage |
 | Firmware | download or local IPSW; `fwprep` steps to `done` in `files/` |
 | Boot | `ps -A` (as the app user) shows launchd, backboardd, SpringBoard; `files/ikernel.log` |
 | Home Screen | a screenshot of the app showing iPadOS's Home Screen |

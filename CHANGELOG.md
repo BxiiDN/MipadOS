@@ -6,7 +6,8 @@ MipadOS's own changes. Upstream iDroid's history is in the git log before the fo
 ## 0.2.0-alpha.1 — first fixes from the Xiaomi Pad 6
 
 What the first install on the tablet showed: the kernel check amber, the GPU check refused,
-the app not full screen. CI results: docs/mipados/testing.md §5–§8.
+the app not full screen. CI results: docs/mipados/testing.md §5–§9. Nothing here has run on the
+Xiaomi Pad 6 yet; what fails is in docs/mipados/known-issues.md.
 
 ### Kernel 4.19 (the Xiaomi Pad 6's msm-4.19.325)
 - **Device check by a probe, not a version number**: `libmipadosprobe.so` (app/jni/hostprobe.c)
@@ -40,12 +41,24 @@ the app not full screen. CI results: docs/mipados/testing.md §5–§8.
 ### GPU
 - The GPU check shows the host's own reasons (which driver each try took, what was missing or
   refused) from `gpu-probe.log`.
+- The probe waits 45 s for the GPU host (15 before) and writes into `gpu-probe.log` which driver
+  each try used (the device's Vulkan driver, then Turnip) and whether it listened, ended or
+  timed out.
+
+### Touch (CI)
+- A tap on the iPad's Settings icon opens Settings, and a swipe from the bottom edge goes home,
+  in every CI boot where SpringBoard stays up (testing.md §5). Where it does not, it is
+  SpringBoard's backlight watchdog (testing.md §9, known-issues 0), not the touch path.
 
 ### Diagnostics without ADB
 - Settings → Share logs: `mipados-diagnostics-*.zip` adds the probe's report, `/proc/cpuinfo`,
   `/proc/version`, memory, the screen, the panel and its turn, the identity iPadOS answers with,
   the GPU driver chosen, beside ikernel's, the GPU host's and fwprep's logs and crash reports.
 - ikernel `--log input`: which HID services were opened, and where each touch went.
+- ikernel `--log proc`: every process's end (exit status, signal, abort with its reason) and
+  every kill with the process that sent it.
+- `tools/dsc_sym.py` names shared-cache addresses (image and nearest export) from the cache
+  alone; `tests/compat/crash_summary.py` summarises crash reports; CI prints both.
 
 ## 0.1.0-alpha.1 — 2026-12-11 — first iPad build (pre-release)
 

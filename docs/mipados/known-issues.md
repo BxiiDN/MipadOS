@@ -5,12 +5,13 @@ What is not done or not proven yet, most important first. Upstream's own list is
 
 ## Found in CI
 
-0. **Touch does not reach iPadOS on the arm64 runner.** iPadOS boots to its Home Screen
-   (read by OCR in both boots), but a tap sent over ikernel's panel link on the Settings
-   icon did not open it ([testing.md](testing.md) §3b). Next: a boot with ikernel's touch
-   log (`--log frames` prints `touches:`), checking that backboardd opened the
-   `Touchscreen` service and that its events reach SpringBoard; compare with the same run
-   on the iPhone firmware. Until then touch on the tablet is expected to fail the same way.
+0. **SpringBoard's backlight watchdog on the iPad** ([testing.md](testing.md) §9). In about
+   half the CI boots at the iPad mini's panel, and in every boot at another panel size so far
+   (the Xiaomi Pad 6's 1800 × 2880 included), SpringBoard aborts every minute ("BLS CB_DM
+   watchdog … LCD transitionToDisplayMode:ActiveOn") because CoreBrightness has no display
+   container ("No container for handle Display(id: 1)"); taps then do nothing. Where
+   SpringBoard stays up, a tap opens Settings (§5). A backlight service in the registry
+   gives CoreBrightness its container but makes backboardd fault; not shipped.
 
 ## Not yet proven on the Xiaomi Pad 6
 
@@ -18,22 +19,25 @@ What is not done or not proven yet, most important first. Upstream's own list is
    and the Kryo 585, the Adreno 650 through Qualcomm's driver or Turnip, touch, sound,
    sensors) is inherited from upstream and untested on this device. The proof plan is in
    [testing.md](testing.md).
-2. **Kernel 4.19.** Upstream has never run below 5.10. The audit of ikernel's host calls
-   found nothing missing in 4.19, but behaviour differences (seccomp, `MAP_FIXED_NOREPLACE`
-   honoured, `/proc` fallback for descriptor passing) can only be seen on the device.
-3. **Adreno 650.** Untested. Qualcomm's SM8250 driver is probably below metal2vulkan's
-   floor, so Turnip is expected to draw; if neither takes the device, iPadOS draws on the
-   CPU (slow, but correct).
+2. **Kernel 4.19.** Upstream has never run below 5.10. v0.2 replaces the missing
+   `pidfd_getfd` with an SCM_RIGHTS hand-over and checks the rest with an on-device probe
+   (`libmipadosprobe.so`: seccomp by IP, fixed ranges, MAP_FIXED_NOREPLACE, shared futexes,
+   process_vm_readv, descriptor passing, 16 children). CI boots under a 4.19 system-call filter;
+   the probe's verdict on the tablet itself is still to be seen.
+3. **Adreno 650: refused on the tablet in v0.1, cause unknown.** The APK carries Turnip
+   (Mesa 27.0-devel, which lists FD650 over KGSL) and libadrenotools. v0.2 waits 45 s instead
+   of 15 for the GPU host, writes which driver each try used and how it ended into
+   `gpu-probe.log`, shows those lines on the GPU page, and puts the log in the diagnostic ZIP.
+   Rendering on the Adreno is not proven; without it iPadOS draws on the CPU.
 4. **`ldapur`/`stlur` (LRCPC2)** on a core without it: any reached would stop the process
    with SIGILL; none is handled in software yet.
 
 ## Display
 
-5. The default panel is the iPad mini's (1488 × 2266, 8.3", 326 ppi), scaled onto the
-   2880 × 1800 screen with its shape kept: iPadOS's own tablet UI, not the tablet's full
-   width. A panel of the Xiaomi Pad 6's shape is possible (`Caches/idroid/display`) but
-   SpringBoard's layout at a size Apple never shipped is unknown; the in-app setting for it
-   is not written yet.
+5. The default panel is the screen's own (1800 × 2880 on the Xiaomi Pad 6, iPadOS laid out in
+   CI), but issue 0 hit every CI boot at that size so far; Settings → Display switches to the
+   iPad mini's 1488 × 2266. Full screen, rotation and the immersive mode are implemented and
+   not yet seen on the tablet.
 6. Refresh rate: upstream drives up to the screen's rate (120 Hz on its test phone); 144 Hz
    on the Xiaomi Pad 6 is untested.
 
