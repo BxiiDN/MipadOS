@@ -29,7 +29,7 @@ import java.util.zip.ZipOutputStream;
 final class LogShare {
     private static final long LOG_TAIL = 16L << 20, LOGCAT_TAIL = 4L << 20, CRASH_TAIL = 1L << 20;
     private static final int CRASH_REPORTS = 30;
-    private static final String[] LOGS = {"ikernel.log", "gpu-host.log", "gpu-probe.log", "fwprep.log", "fwprep-job.log", "fwprep-registry.log"};
+    private static final String[] LOGS = {"ikernel.log", "gpu-host.log", "gpu-probe.log", "fwprep.log", "fwprep-job.log", "fwprep-registry.log", "boot-status.txt", "ikernel.prev.log"};
     private static final String[] SETTINGS = {"ikernel.args", "ikernel.run", "gpu-host.args"};
     private static final String[] CRASH_DIRS = {
         "root/private/var/mobile/Library/Logs/CrashReporter", "root/private/var/root/Library/Logs/CrashReporter",
@@ -69,7 +69,7 @@ final class LogShare {
      * A boot that stops says which program it waits in.
      */
     static String processes(boolean dump) {
-        StringBuilder b = new StringBuilder("pid name state wchan utime+stime(ticks)\n");
+        StringBuilder b = new StringBuilder("pid name state wchan utime+stime(ticks) rss(MiB) threads\n");
         java.util.List<Integer> pids = new java.util.ArrayList<>();
         File[] entries = new File("/proc").listFiles();
         if (entries != null) {
@@ -98,7 +98,8 @@ final class LogShare {
                 }
                 b.append(pid).append(' ').append(first(new File("/proc/" + pid + "/comm")).trim()).append(' ')
                         .append(state).append(' ').append(first(new File("/proc/" + pid + "/wchan")).trim())
-                        .append(' ').append(cpu).append('\n');
+                        .append(' ').append(cpu).append(' ').append(rss(pid)).append(' ')
+                        .append(threads(pid)).append('\n');
                 pids.add(pid);
             }
         }
@@ -111,6 +112,20 @@ final class LogShare {
             b.append("dump signal sent to each: their threads are in ikernel.log\n");
         }
         return b.toString();
+    }
+
+    private static String rss(int pid) {
+        String[] f = first(new File("/proc/" + pid + "/statm")).split(" ");
+        try {
+            return String.valueOf(Long.parseLong(f[1]) * 4096 / (1024 * 1024));
+        } catch (RuntimeException e) {
+            return "?";
+        }
+    }
+
+    private static String threads(int pid) {
+        String[] t = new File("/proc/" + pid + "/task").list();
+        return t != null ? String.valueOf(t.length) : "?";
     }
 
     private static String first(File f) {

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include <time.h>
 
 #include "log.h"
 
@@ -40,7 +41,16 @@ void log_program(const char* base) {
   g_log_mask = match ? g_full : (g_full & ~kDetail);
 }
 
+static struct timespec g_boot_t0;
+
+double boot_seconds() {
+  struct timespec now;
+  clock_gettime(CLOCK_MONOTONIC, &now);
+  return static_cast<double>(now.tv_sec - g_boot_t0.tv_sec) + (now.tv_nsec - g_boot_t0.tv_nsec) / 1e9;
+}
+
 void log_init() {
+  clock_gettime(CLOCK_MONOTONIC, &g_boot_t0);
   // Its own open file description in append mode when stderr is a file: guests share
   // stdout/stderr's offset and may seek it (or write over the kernel's lines).
   char link[64], path[512];

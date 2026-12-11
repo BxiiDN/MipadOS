@@ -461,15 +461,20 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
         animation.draw(c, screen.centerX(), cy, unit, t);
         float told = Math.max(0, Math.min(1, (t - BootAnimation.INTRO + 0.6f) / 0.6f));
         if (told > 0) {
-            float y = cy + BootAnimation.BOTTOM * unit + screen.width() * 0.14f;
+            // MipadOS: type sized by the screen's short side, so landscape on a tablet (where
+            // the width is 2880 pixels) does not make it huge and cut off at the edges.
+            float base = Math.min(screen.width(), screen.height());
+            float y = cy + BootAnimation.BOTTOM * unit + base * 0.12f;
             textPaint.setAlpha((int) (200 * told));
-            textPaint.setTextSize(screen.width() * 0.045f);
-            c.drawText(status, screen.centerX(), y, textPaint);
-            textPaint.setTextSize(screen.width() * 0.03f);
+            textPaint.setTextSize(base * 0.032f);
+            String line1 = android.text.TextUtils.ellipsize(status, new android.text.TextPaint(textPaint),
+                    screen.width() * 0.92f, android.text.TextUtils.TruncateAt.END).toString();
+            c.drawText(line1, screen.centerX(), y, textPaint);
+            textPaint.setTextSize(base * 0.022f);
             // The detail is a line of the log: a boot's failure can be longer than the panel is
             // wide, and its start - the process and its signal - is what is looked for. Two
             // lines, the second cut short, rather than one that loses both ends.
-            float room = screen.width() * 0.92f;
+            float room = Math.min(screen.width() * 0.92f, base * 1.1f);
             String said = statusDetail;  // one read: a boot's word can land meanwhile
             android.text.TextPaint line = new android.text.TextPaint(textPaint);
             line.setTextAlign(Paint.Align.LEFT);
@@ -480,7 +485,7 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
                     .setEllipsize(android.text.TextUtils.TruncateAt.END)
                     .build();
             c.save();
-            c.translate(screen.centerX() - room / 2, y + screen.width() * 0.07f - line.getTextSize());
+            c.translate(screen.centerX() - room / 2, y + base * 0.05f - line.getTextSize());
             detail.draw(c);
             c.restore();
         }

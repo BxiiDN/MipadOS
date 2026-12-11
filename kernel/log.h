@@ -32,6 +32,9 @@ void log_program(const char* base);
 // cannot close or replace it.
 inline constexpr int kLogFd = 1000;
 void log_init();
+// MipadOS: seconds since this boot's log_init (in launchd, before any other process: every
+// later one is its fork and keeps the start), for the proc log's times.
+double boot_seconds();
 // True if fd / host path is the kernel log's file (the guest must not truncate it).
 bool is_log_file(int fd, const char* path = nullptr);
 inline bool log_on(Log l) { return (g_log_mask & static_cast<uint32_t>(l)) != 0; }

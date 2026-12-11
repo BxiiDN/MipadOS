@@ -81,6 +81,11 @@ final class Kernel {
         cmd.addAll(lines(new File(home, "ikernel.args")));
         java.util.List<String> program = lines(new File(home, "ikernel.run"));
         if (program.isEmpty()) cmd.add("/sbin/launchd"); else cmd.addAll(program);
+        // MipadOS: the last boot's log is kept beside this one's (ikernel.prev.log, in the
+        // diagnostic ZIP), and the boot screen's minute-by-minute status starts again.
+        File logFile = new File(home, "ikernel.log");
+        if (logFile.length() > 0) logFile.renameTo(new File(home, "ikernel.prev.log"));
+        new File(home, "boot-status.txt").delete();
         try {
             process = new ProcessBuilder(cmd)
                     .directory(home)
@@ -155,6 +160,29 @@ final class Kernel {
             }
             // Nothing of launchd's: the last failure in the log, and said to be just that.
             return recent == null ? null : shorten("last log: " + recent);
+        } catch (IOException e) {
+            Log.w(TAG, "cannot read the end of " + log, e);
+        }
+        return null;
+    }
+
+    /**
+     * MipadOS: the last program the boot started, as --log proc says it ("proc: pid N (host H)
+     * runs PATH (t+Ss)"): its path and time, or null.
+     */
+    static String lastStarted(Context c) {
+        File log = new File(home(c), "ikernel.log");
+        final int tail = 1024 * 1024;
+        try (java.io.RandomAccessFile f = new java.io.RandomAccessFile(log, "r")) {
+            long from = Math.max(0, f.length() - tail);
+            f.seek(from);
+            byte[] b = new byte[(int) (f.length() - from)];
+            f.readFully(b);
+            String[] lines = new String(b, java.nio.charset.StandardCharsets.UTF_8).split("\n");
+            for (int i = lines.length - 1; i >= 0; i--) {
+                int at = lines[i].indexOf(") runs ");
+                if (lines[i].startsWith("proc: pid ") && at > 0) return lines[i].substring(at + 7).trim();
+            }
         } catch (IOException e) {
             Log.w(TAG, "cannot read the end of " + log, e);
         }

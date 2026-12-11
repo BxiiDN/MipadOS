@@ -188,4 +188,10 @@
     <string name="settings_restart">重新启动 iPadOS</string>
     <string name="settings_restart_detail">停止 iPadOS；打开 MipadOS 时重新启动</string>
     <string name="settings_restart_done">iPadOS 已停止。打开 MipadOS 即可重新启动。</string>
+    <string name="settings_graphics">图形</string>
+    <string name="settings_graphics_gpu">GPU（Adreno，经 Turnip 或设备驱动），可用时使用；轻点改为仅 CPU</string>
+    <string name="settings_graphics_cpu">仅 CPU：不使用 GPU（轻点改用 GPU）</string>
+    <string name="settings_graphics_changed">iPadOS 已停止：打开 MipadOS 即以此设置启动。</string>
+    <string name="status_slow_last">最后启动的程序：%1$s。</string>
+    <string name="status_slow_try_cpu">如果一直停在这里，请试试 设置 → 图形 → 仅 CPU。</string>
 </resources>

@@ -362,10 +362,21 @@ public final class MainActivity extends Activity {
                 : app.getString(R.string.status_slow_no_home);
         int watchdogs = Kernel.count(app, "BLS CB_DM watchdog");
         // The status line is large type: the time alone. The rest is the detail's, which wraps.
+        String last = Kernel.lastStarted(app);
         String detail = where + ". "
+                + (last != null ? app.getString(R.string.status_slow_last, last) + " " : "")
+                + (stage[0] == 0 && Gpu.inUse(app) ? app.getString(R.string.status_slow_try_cpu) + " " : "")
                 + (watchdogs > 0 ? app.getString(R.string.status_slow_springboard, watchdogs) + " " : "")
                 + app.getString(R.string.status_slow_logs);
         panel.setStatus(app.getString(R.string.status_slow, minutes), detail);
+        // For the diagnostic ZIP (LogShare): where the boot stood, minute by minute.
+        try (java.io.FileWriter w = new java.io.FileWriter(new java.io.File(Kernel.home(app), "boot-status.txt"), true)) {
+            w.write(new java.util.Date() + " t+" + waited / 1000 + "s panel " + (stage[0] == 1 ? "answered" : "not answered")
+                    + ", frames " + stage[1] + ", GPU " + (Gpu.inUse(app) ? "in use" : "not in use")
+                    + ", SpringBoard watchdog aborts " + watchdogs + ", last started " + last + "\n");
+        } catch (java.io.IOException e) {
+            android.util.Log.w("MipadOS", "cannot write boot-status.txt", e);
+        }
     }
 
     private final android.os.Handler volumeHandler = new android.os.Handler(android.os.Looper.getMainLooper());

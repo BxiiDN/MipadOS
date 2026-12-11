@@ -161,6 +161,22 @@ public final class SettingsActivity extends Activity {
                         stopIpados(R.string.settings_display_next_boot);
                         go(Page.MAIN);
                     });
+            // MipadOS: the GPU (Turnip on the Adreno 650) or the CPU alone, to tell a boot that
+            // stops because of the GPU path from one that stops in ikernel. The file no-gpu
+            // beside the root is Gpu.start's own switch; a change stops iPadOS.
+            java.io.File noGpu = new java.io.File(home, "no-gpu");
+            boolean cpu = noGpu.exists();
+            row(g, getString(R.string.settings_graphics),
+                    getString(cpu ? R.string.settings_graphics_cpu : R.string.settings_graphics_gpu),
+                    v -> {
+                        try {
+                            if (cpu) noGpu.delete(); else noGpu.createNewFile();
+                        } catch (java.io.IOException e) {
+                            android.util.Log.w("MipadOS", "cannot change " + noGpu, e);
+                        }
+                        stopIpados(R.string.settings_graphics_changed);
+                        go(Page.MAIN);
+                    });
             row(g, getString(R.string.settings_restart), getString(R.string.settings_restart_detail),
                     v -> stopIpados(R.string.settings_restart_done));
         }

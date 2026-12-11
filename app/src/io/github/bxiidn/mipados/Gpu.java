@@ -58,7 +58,15 @@ final class Gpu {
      * the root, a GPU the library does not take): iOS then draws on the CPU. The driver the
      * last boot's host had is tried first, then the other, where the package carries Turnip.
      */
+    /** MipadOS: whether this boot draws with the GPU (its host took a device: Gpu.start's answer). */
+    static boolean inUse(Context c) {
+        return inUse;
+    }
+
+    private static volatile boolean inUse;
+
     static List<String> start(Context c, File home) {
+        inUse = false;
         String libs = c.getApplicationInfo().nativeLibraryDir;
         File host = new File(libs, HOST);
         if (!host.exists() || new File(home, "no-gpu").exists()) return Collections.emptyList();
@@ -97,6 +105,7 @@ final class Gpu {
                 if (listens(p, log, from, SOCKET, 450)) {
                     Log.i(TAG, "the GPU's host is up (" + (turnip ? "Turnip" : "the device's driver") + ")");
                     remember(c, home, turnip);
+                    inUse = true;
                     return options(c, home);
                 }
                 boolean ended = end(p);

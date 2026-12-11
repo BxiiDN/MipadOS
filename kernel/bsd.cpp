@@ -951,7 +951,8 @@ Sys do_ulock_wake(uint32_t op, uint64_t addr) {
 
 [[noreturn]] void do_exit(int status, uint64_t fp) {
   ILOG(kTrap, "exit(%d)", status);
-  ILOG(kProc, "proc: pid %d %s exits with status %d", proc::self_pid(), g_exe_path, status);
+  ILOG(kProc, "proc: pid %d %s exits with status %d (t+%.1fs)", proc::self_pid(), g_exe_path, status,
+       boot_seconds());
   if (log_on(Log::kProc) && status != 0) log_guest_frames(fp);
   proc::on_exit(status << 8);
   _exit(status);

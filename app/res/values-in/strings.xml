@@ -12,4 +12,10 @@
     <string name="settings_restart_detail">Menghentikan iPadOS; dimulai lagi saat MipadOS dibuka</string>
     <string name="settings_restart_done">iPadOS dihentikan. Buka MipadOS untuk memulainya lagi.</string>
     <string name="settings_display_next_boot">iPadOS dihentikan; buka MipadOS untuk memulainya dengan panel ini.</string>
+    <string name="settings_graphics">Grafis</string>
+    <string name="settings_graphics_gpu">GPU (Adreno, lewat Turnip atau driver perangkat) bila bisa dipakai; ketuk untuk CPU saja</string>
+    <string name="settings_graphics_cpu">CPU saja: GPU tidak dipakai (ketuk untuk memakai GPU)</string>
+    <string name="settings_graphics_changed">iPadOS dihentikan: buka MipadOS untuk memulainya dengan setelan ini.</string>
+    <string name="status_slow_last">Program terakhir yang dimulai: %1$s.</string>
+    <string name="status_slow_try_cpu">Kalau tetap di sini, coba Settings → Graphics → CPU saja.</string>
 </resources>

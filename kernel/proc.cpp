@@ -276,7 +276,8 @@ void exec_image(const char* path_in, const char* const* argv_in, const char* con
   ILOG(kLoad, "exec %s: fd0 %s", path_buf, fcntl(0, F_GETFD) >= 0 ? "open" : "closed");
   // MipadOS: every program a boot starts, with its pid (host and guest), so that a boot that
   // stops says how far it got: the last ones started and not ended.
-  ILOG(kProc, "proc: pid %d (host %d) runs %s", self().pid, static_cast<int>(getpid()), path_buf);
+  ILOG(kProc, "proc: pid %d (host %d) runs %s (t+%.1fs)", self().pid, static_cast<int>(getpid()), path_buf,
+       boot_seconds());
   iosurface::reset();
   gpu::reset();
   loader::reset_and_map_shared_cache(loader::shared_cache_dir());
@@ -844,8 +845,8 @@ trap::Sys kill(trap::Ctx& c, const uint64_t* a) {
   if (log_on(Log::kProc)) {
     char target[256] = "?";
     path_of(gpid, target, sizeof target);
-    logf("proc: pid %d %s sends signal %d to pid %d %s (guest lr %#llx)", self().pid, g_exe_path,
-         static_cast<int>(a[1]), gpid, target, (unsigned long long)c.x()[30]);
+    logf("proc: pid %d %s sends signal %d to pid %d %s (guest lr %#llx) (t+%.1fs)", self().pid, g_exe_path,
+         static_cast<int>(a[1]), gpid, target, (unsigned long long)c.x()[30], boot_seconds());
   }
   if (sig == SIGCONT) {
     // Also releases a child held by POSIX_SPAWN_START_SUSPENDED.

@@ -191,4 +191,10 @@
     <string name="settings_restart">Restart iPadOS</string>
     <string name="settings_restart_detail">Stops iPadOS; it starts again when you open MipadOS</string>
     <string name="settings_restart_done">iPadOS stopped. Open MipadOS to start it again.</string>
+    <string name="settings_graphics">Graphics</string>
+    <string name="settings_graphics_gpu">GPU (Adreno, through Turnip or the device\'s driver), where it is taken; tap for the CPU alone</string>
+    <string name="settings_graphics_cpu">CPU only: the GPU is not used (tap to use the GPU)</string>
+    <string name="settings_graphics_changed">iPadOS stopped: open MipadOS to start it with this setting.</string>
+    <string name="status_slow_last">Last program started: %1$s.</string>
+    <string name="status_slow_try_cpu">If it stays here, try Settings → Graphics → CPU only.</string>
 </resources>

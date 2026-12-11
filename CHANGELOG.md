@@ -16,8 +16,17 @@ answered).
   `ikernel.log`. `.github/workflows/ipad-sym.yml` names those addresses against the iPad's
   shared cache.
 - ikernel's `--log proc` (on in the app) also names every program started, with its pid.
-- The boot screen's status no longer runs off the screen: the time on the large line, the
-  rest below it, wrapped.
+- The boot screen's status no longer runs off the screen: type sized by the screen's short
+  side, the time on the first line, the rest wrapped below it (four lines at most): where the
+  boot stands, the last program started, and, while the GPU is in use and the panel has not
+  answered, a pointer to the CPU-only setting.
+- Settings → **Graphics**: GPU (Turnip / the device's driver, where taken) or **CPU only**,
+  to tell a boot that stops in the GPU path from one that stops in ikernel. A change stops
+  iPadOS; the next start uses it. No Vulkan feature is reported other than as the driver does.
+- The proc log's lines carry the time since the boot began; the previous boot's log is kept as
+  `ikernel.prev.log`; `boot-status.txt` records, minute by minute, whether the panel answered,
+  the frames, whether the GPU is in use, the SpringBoard watchdog aborts and the last program
+  started. The processes list has each one's RSS and thread count. All in the diagnostic ZIP.
 
 ## 0.2.0-alpha.2 — SpringBoard's backlight watchdog; the window follows the tablet
 
