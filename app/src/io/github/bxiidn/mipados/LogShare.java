@@ -45,7 +45,7 @@ final class LogShare {
         if (old != null) for (File f : old) f.delete();  // an archive is shared once
 
         String stamp = new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(new Date());
-        File zip = new File(dir, "idroid-logs-" + stamp + ".zip");
+        File zip = new File(dir, "mipados-diagnostics-" + stamp + ".zip");
         File home = Kernel.home(c);
         try (ZipOutputStream out = new ZipOutputStream(new FileOutputStream(zip))) {
             text(out, "device.txt", "Collected " + new Date() + "\n\n" + SettingsActivity.device(c) + "\n" + listing(home));
@@ -53,8 +53,44 @@ final class LogShare {
             for (String name : SETTINGS) tail(out, name, new File(home, name), LOG_TAIL);
             logcat(out);
             for (String d : CRASH_DIRS) crashReports(out, new File(home, d));
+            mipados(c, out, home);
         }
         return zip;
+    }
+
+    /**
+     * MipadOS's part of the archive: the host probe (run now if it never was), the processor and
+     * the kernel as /proc says, the screen and the panel iPadOS is given (with its turn), and
+     * the files of the GPU's check and of the identity iPadOS answers with. All text, no
+     * firmware: what someone helping needs to see why the kernel, the GPU, the screen or
+     * touch did what they did, without ADB.
+     */
+    private static void mipados(Context c, ZipOutputStream out, File home) throws IOException {
+        File probe = HostProbe.report(c);
+        if (!probe.exists()) HostProbe.run(c);
+        tail(out, "mipados/host-probe.txt", probe, LOG_TAIL);
+        tail(out, "mipados/cpuinfo.txt", new File("/proc/cpuinfo"), 1L << 20);
+        tail(out, "mipados/kernel-version.txt", new File("/proc/version"), 1L << 16);
+        tail(out, "mipados/meminfo.txt", new File("/proc/meminfo"), 1L << 16);
+        StringBuilder d = new StringBuilder();
+        android.util.DisplayMetrics m = c.getResources().getDisplayMetrics();
+        android.graphics.Point real = PanelTurn.naturalSize(c);
+        int[] panel = PanelChoice.panel(c, home);
+        d.append("screen (natural orientation) ").append(real.x).append(" x ").append(real.y)
+                .append(", rotation now ").append(PanelTurn.displayRotation(c))
+                .append(", density ").append(m.density).append(", dpi ").append(m.xdpi).append(" x ").append(m.ydpi).append('\n');
+        d.append("panel given to iPadOS ").append(panel[0]).append(" x ").append(panel[1]).append(" at ").append(panel[2])
+                .append(" ppi (").append(PanelChoice.mode(c, home)).append("), on the glass turned ")
+                .append(PanelTurn.onGlass(c, panel[0], panel[1])).append(" quarter(s), in the window now ")
+                .append(PanelTurn.inView(c, panel[0], panel[1])).append('\n');
+        d.append("device ").append(Device.current(c)).append(", sdk ").append(android.os.Build.VERSION.SDK_INT)
+                .append(", ").append(android.os.Build.MANUFACTURER).append(' ').append(android.os.Build.MODEL)
+                .append(" (").append(android.os.Build.DEVICE).append("), soc ")
+                .append(android.os.Build.VERSION.SDK_INT >= 31 ? android.os.Build.SOC_MODEL : "?").append('\n');
+        text(out, "mipados/display.txt", d.toString());
+        tail(out, "mipados/identity.txt", new File(home, "root/System/Library/Caches/idroid/identity"), 1L << 16);
+        tail(out, "mipados/display-override.txt", new File(home, "root/System/Library/Caches/idroid/display"), 1L << 16);
+        tail(out, "mipados/gpu-driver.txt", new File(home, "gpu-driver"), 1L << 16);
     }
 
     /** The share sheet, for an archive collect made. */
