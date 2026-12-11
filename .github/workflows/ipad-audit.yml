@@ -88,6 +88,7 @@ jobs:
           python3 tools/ipsw_members.py "$IPAD_URL" --get "$DT" --out "$W/j310ap.im4p" >/dev/null
           ls -l "$W/j310ap.im4p"
           "$IPSW_BIN" dtree "$W/j310ap.im4p" > "$W/j310ap.txt" 2>&1 || true
+          echo "--- root ---"; sed -n 1,40p "$W/j310ap.txt"
           grep -m40 -iE '^\s*(model|compatible|target-type|target-sub-type|product-name|product-description|device-type|platform-name|region-info|display-scale|graphics-featureset-class|artwork-device-subtype|ui-.*|.*panel.*|.*-ppi|.*dpi)\b' "$W/j310ap.txt" || head -80 "$W/j310ap.txt"
           echo "--- product node ---"; awk '/^ *product *$/,/^ *[a-z-]+ *$/' "$W/j310ap.txt" | head -60 || true
           echo "--- fwprep registry ---"
@@ -105,7 +106,7 @@ jobs:
             build/host/fwprep extract "$W/$2-cryptex.aea" "$W/$2-dsc" System/Library/Caches/com.apple.dyld \
               | grep -v '^progress' || true
             rm -f "$W/$2-cryptex.aea"
-            ls -la "$W/$2-dsc" | head -30
+            ls -la "$W/$2-dsc" | sed -n 1,8p
           }
           get_cache "$IPHONE_URL" iphone
           get_cache "$IPAD_URL" ipad
