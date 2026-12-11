@@ -192,16 +192,18 @@ jobs:
           echo "--- the display mode watchdog (BLS CB_DM): what backboardd and SpringBoard asked of the backlight and the framebuffer"
           grep -aiE 'backlight|brightness|displaymode|display mode|IOMobileFramebuffer|AppleARMBacklight|AppleCLCD|IOMFB|AppleDisplay|CoreBrightness|BacklightServices|BLS|lcd' "$L/boot.log" \
             | grep -av 'abort_with_payload' | sed -E 's/[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]+//; s/0x[0-9a-f]{6,}/X/g; s/[0-9]+/N/g' | sort | uniq -c | sort -rn | head -60 || true
-          echo "--- the first watchdog abort's frames, named"
+          echo "--- the first watchdog abort's frames, named (tools/dsc_sym.py)"
           C=$(find "$L/root" -name dyld_shared_cache_arm64e -type f 2>/dev/null | head -1)
-          mkdir -p /tmp/ipsw && gh release download -R blacktop/ipsw -p 'ipsw_*_linux_arm64.tar.gz' -D /tmp/ipsw/dl \
-            && tar -xzf /tmp/ipsw/dl/*.tar.gz -C /tmp/ipsw || true
-          I=$(find /tmp/ipsw -type f -name ipsw | head -1); echo "ipsw: ${I:-none}"
           n=$(grep -anE '^ikernel: abort_with_payload .*SpringBoard' "$L/boot.log" | head -1 | cut -d: -f1)
-          if [ -n "$n" ] && [ -n "$I" ] && [ -n "$C" ]; then
-            sed -n "$((n + 1)),$((n + 20))p" "$L/boot.log" | grep -aoE 'frame +[0-9]+ 0x[0-9a-f]+' | awk '{print $NF}' \
-              | while read -r a; do printf '%s  ' "$a"; "$I" dyld a2s "$C" "$a" 2>&1 | grep -av '^\s*$' | tail -1 | cut -c1-250; done
+          if [ -n "$n" ] && [ -n "$C" ]; then
+            python3 tools/dsc_sym.py "$(dirname "$C")" $(sed -n "$((n + 1)),$((n + 24))p" "$L/boot.log" \
+              | grep -aoE 'frame +[0-9]+ 0x[0-9a-f]+' | awk '{print $NF}') 2>&1 | head -30 || true
           fi
+          echo "--- backlight, CoreBrightness and framebuffer lookups, as they are"
+          grep -aE 'backlight|core-brightness|AppleCLCD|AppleARMBacklight|IOMobileFramebufferShim type [0-9]+ selector' "$L/boot.log" \
+            | sed -E 's/[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]+//' | sort | uniq -c | sort -rn | head -40 || true
+          echo "--- what backboardd and SpringBoard did in the 5 s before the first abort (missing log)"
+          if [ -n "$n" ]; then sed -n "$((n > 400 ? n - 400 : 1)),$((n - 1))p" "$L/boot.log" | grep -avE '^  |io_connect_method body|IOSurface' | tail -80 | cut -c1-220; fi
           echo "--- fatal and signal ends"
           grep -aE '^ikernel: (fatal|guest process ends|abort_with_payload|terminate_with_payload|cannot load)' "$L/boot.log" -A2 | cut -c1-300 | head -40 || true
           n=$(grep -anE 'proc: pid [0-9]+ /System/Library/CoreServices/SpringBoard.app/SpringBoard exits' "$L/boot.log" | head -1 | cut -d: -f1)
