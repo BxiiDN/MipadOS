@@ -70,17 +70,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - system: iphone
-            device: iPhone14,7
-            ipsw: https://updates.cdn-apple.com/2026FallFCS/c88fcdd7-5c0b-4f57-81f3-42fc081327fc/iPhone14,7_27.2.1_24B156_Restore.ipsw
-            restart: false
-            log: "input,trap --only backboardd --guest-env OS_ACTIVITY_DT_MODE=1"
           - system: ipad
             device: iPad14,1
             ipsw: https://updates.cdn-apple.com/2026FallFCS/3817acb0-03ca-45b0-9e74-e37622c5d7a6/iPad_Fall_2021_27.2.1_24B156_Restore.ipsw
             restart: false
-            # backboardd's own log (os_log to stderr): why a touch that reaches its queue is dropped.
-            log: "input,trap --only backboardd --guest-env OS_ACTIVITY_DT_MODE=1"
+            # SpringBoard restarts every minute or so on the iPad (run 48779317503): why.
+            log: "input,missing"
     env:
       L: ${{ github.workspace }}/work/local
       MINUTES: ${{ inputs.minutes || '20' }}
@@ -165,6 +160,13 @@ jobs:
             echo "## ${{ matrix.system }}: second boot (same Data volume)"
             echo '```'; grep -E '^(RESULT|the |\[home\])' shots/second-boot.txt | tail -5; echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+      - name: Crash reports
+        if: always()
+        run: |
+          python3 tests/compat/crash_summary.py "$L/root" 'SpringBoard' 3 || true
+          python3 tests/compat/crash_summary.py "$L/root" '.' 6 | sed -n '/^====/,$p' | head -150 || true
+          echo "--- ikernel on SpringBoard's ends"
+          grep -aiE 'SpringBoard.*(signal|exit|killed|abort|fatal)|(signal|exit|killed).*SpringBoard' "$L/boot.log" | sort | uniq -c | sort -rn | head -20 || true
       - name: Log
         if: always()
         run: |
