@@ -3,6 +3,12 @@
 MipadOS's own changes. Upstream iDroid's history is in the git log before the fork point
 (`7e59fc3`, "feat(sensors): motion sensors, device motion and screen rotation…").
 
+## Unreleased
+
+- ikernel's dump watch dumps only a boot that stopped early (24 live processes or fewer): in CI
+  a dump of a moving boot (158 processes at four minutes) froze each process in turn for over a
+  minute and RunningBoard killed the Settings app the test was launching (run 48902670011).
+
 ## 0.2.0-alpha.4 — the stopped boot's stacks, from ikernel itself
 
 From the tablet (0.2.0-alpha.3's diagnostic ZIP): with the GPU (the earlier boot,

@@ -370,6 +370,14 @@ static void* dump_watch_main(void*) {
         snprintf(e.path, sizeof e.path, "%s", p.path);
       }
     }
+    // Only a boot that stopped early: a dump stops each process for a moment, and a boot that
+    // is moving (CI: 158 processes at four minutes) has launches and watchdogs it would upset.
+    int live = 0;
+    for (int k = 0; k < n; ++k) live += !list[k].exited;
+    if (live > 24) {
+      logf("ikernel: dump %d at t+%.0fs skipped: %d processes live, the boot is moving", round, boot_seconds(), live);
+      continue;
+    }
     logf("ikernel: dump %d at t+%.0fs: %d processes", round, boot_seconds(), n);
     for (int k = 0; k < n; ++k)
       logf("ikernel:   pid %d ppid %d host %d %s %s", list[k].pid, list[k].ppid, list[k].host,
