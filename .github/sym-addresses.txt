@@ -1,0 +1,7 @@
+The tablet's 0.2.0-alpha.4 boot (2026-12-12 08:46), launchd pid 1, dumps at t+121s and t+241s:
+thread 32438 running pc 0x100047408 lr 0x10004788c x16 0x18C3A1F7C x1 0x1b03 x2 0x1b03
+frames 0x100046228 0x100045874 0x100046564 0x1aef71ccc 0x1aef8bfb4 0x1aef7a87c 0x1aef7b470 0x1aef85c8c 0x1aef856b0 0x18053c238 0x18053b910
+thread 32411 (main) in a call pc 0x23c2c338c lr 0x18053f754 x16 361
+frames 0x18053fb50 0x18053fac0 0x180540c2c 0x1aef81718 0x100018bc8 0x180488524
+thread 32439 in a call pc 0x23c2bf1e4 lr 0x1aef85f74 x16 410 frames 0x1aef85f44
+threads 32437, 792 in a call pc 0x23c2baa80 lr 0x18053c284 x16 368 frames 0x18053b910

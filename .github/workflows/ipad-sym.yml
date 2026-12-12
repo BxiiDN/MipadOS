@@ -57,6 +57,32 @@ jobs:
           build/host/fwprep extract "$W/cryptex.aea" "$W/dsc" System/Library/Caches/com.apple.dyld | grep -v '^progress' || true
           rm -f "$W/cryptex.aea"
           ls "$W/dsc"/* | head
+      - name: launchd (the OS image's /sbin/launchd), disassembled where the tablet's launchd spins
+        run: |
+          OS=$(python3 - "$W/bm.plist" <<'EOF'
+          import plistlib, sys
+          bm = plistlib.load(open(sys.argv[1], 'rb'))
+          for bi in bm["BuildIdentities"]:
+              info, m = bi.get("Info", {}), bi.get("Manifest", {})
+              p = m.get("OS", {}).get("Info", {}).get("Path")
+              if info.get("DeviceClass") == "j310ap" and info.get("RestoreBehavior") == "Erase" and p:
+                  print(p); break
+          EOF
+          )
+          echo "OS image: $OS"
+          python3 tools/ipsw_members.py "$IPAD_URL" --get "$OS" --out "$W/os.aea" >/dev/null
+          build/host/fwprep extract "$W/os.aea" "$W/os" sbin/launchd | grep -v '^progress' || true
+          rm -f "$W/os.aea"
+          L=$(find "$W/os" -name launchd -type f | head -1); ls -l "$L"
+          "$IPSW_BIN" macho info "$L" 2>&1 | head -30
+          for a in $(grep -oE '0x1000[0-9a-fA-F]{5}' .github/sym-addresses.txt | awk '!s[tolower($0)]++'); do
+            echo "=== around $a"
+            "$IPSW_BIN" macho disass "$L" --vaddr "$(printf '0x%x' $((a - 0x60)))" --count 56 2>&1 | tail -56
+          done
+          echo "=== symbols near"
+          "$IPSW_BIN" macho info --symbols "$L" 2>/dev/null | grep -iE '0x0*1000(45|46|47)' | head -40 || true
+          echo "=== strings referenced in the spin's function (cstrings of launchd near)"
+          "$IPSW_BIN" macho disass "$L" --vaddr 0x100047300 --count 200 2>&1 | grep -iE 'str|"' | head -40 || true
       - name: Names
         run: |
           Q=$(find "$W/dsc" -name dyld_shared_cache_arm64e -type f | head -1)
