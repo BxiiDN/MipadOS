@@ -186,6 +186,22 @@ In the same run the boot after `/sbin/mount` goes on, in order: `init_data_prote
 continued by launchd. On the tablet (0.2.0-alpha.2) launchd continued nothing after the first
 `mount`: it stops there, before `init_data_protection` (§4b).
 
+## 4c. On the Xiaomi Pad 6: 0.2.0-alpha.4's ZIP (2026-12-12 08:46) — the hang's cause
+
+- One process: launchd, 446 s of CPU, 10 threads. ikernel's dump watch (t+121 s, t+241 s):
+  thread 32438 "running" at `pc 0x100047408`, `lr 0x10004788c` both times; the main thread in
+  `bsdthread_terminate` (dispatch_main), the others idle in `workq_kernreturn`.
+- launchd from the IPSW (`.github/workflows/ipad-sym.yml`, run on `ci/ipad-sym`):
+  `0x10004788c` is `b 0x100047408`; `0x100047408` is `mov x0, x21`, in launchd's handling of a
+  child's end (`proc_pidinfo` exit reason, `proc_pid_rusage`). The thread can stay between them
+  only if `0x100047408` holds a `ret`.
+- Cause: `kernel/isa_compat.cpp`'s PAC-site rewrite wrote through a `/proc/self/mem` descriptor
+  inherited from launchd, i.e. into launchd: `/sbin/mount`'s dyld RETAB at `0x100047408`.
+  Fixed in 0.2.0-alpha.5 (each process opens its own; isatest's fork case). With the fix, CI
+  [#48910388573](https://github.com/BxiiDN/MipadOS/actions/runs/48910388573) `ipad-pad6`: Home
+  Screen, Settings opened, landscape, Settings opened in landscape, no abort. On the tablet: not
+  yet seen.
+
 ## 4b. On the Xiaomi Pad 6: 0.2.0-alpha.2's diagnostic ZIP (2026-12-12 06:27) — boot stops after mount
 
 - **GPU: Turnip taken.** `gpu-driver: turnip`; `gpu-host.log`: Turnip loaded through
