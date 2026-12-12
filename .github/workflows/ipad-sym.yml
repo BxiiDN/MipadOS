@@ -71,7 +71,8 @@ jobs:
           )
           echo "OS image: $OS"
           python3 tools/ipsw_members.py "$IPAD_URL" --get "$OS" --out "$W/os.aea" >/dev/null
-          build/host/fwprep extract "$W/os.aea" "$W/os" sbin/launchd | grep -v '^progress' || true
+          build/host/fwprep ls "$W/os.aea" sbin 2>&1 | head -20 || true
+          build/host/fwprep extract "$W/os.aea" "$W/os" sbin 2>&1 | grep -v "^progress" | tail -5 || true
           rm -f "$W/os.aea"
           L=$(find "$W/os" -name launchd -type f | head -1); ls -l "$L"
           "$IPSW_BIN" macho info "$L" 2>&1 | head -30
