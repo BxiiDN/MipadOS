@@ -7,6 +7,7 @@
 // (isa_compat::set_software), the trap is played by calling emulate with the context it would
 // have had. Built for Android with the NDK, run by scripts/test-host.sh.
 #include <sys/mman.h>
+#include <sys/wait.h>
 #include <ucontext.h>
 #include <unistd.h>
 
@@ -105,6 +106,31 @@ int main() {
 
   expect(page_is_rx(base), "the page is still r-x");
 
+  // MipadOS: a child's rewrite stays in the child. The parent has /proc/self/mem open (the
+  // rewrites above); a forked child that emulates a RETAB at an address writes the RET into its
+  // own memory, not the parent's (the tablet's launchd, overwritten by /sbin/mount's dyld).
+  {
+    mprotect(p, 0x4000, PROT_READ | PROT_WRITE);
+    code[12] = 0xd503201fu;  // nop, in the parent
+    mprotect(p, 0x4000, PROT_READ | PROT_EXEC);
+    pid_t child = fork();
+    if (child == 0) {
+      mprotect(p, 0x4000, PROT_READ | PROT_WRITE);
+      code[12] = 0xd65f0fffu;  // retab, in the child
+      mprotect(p, 0x4000, PROT_READ | PROT_EXEC);
+      ucontext_t cu;
+      memset(&cu, 0, sizeof cu);
+      cu.uc_mcontext.pc = base + 48;
+      cu.uc_mcontext.regs[30] = base + 0x100;
+      bool ok = isa_compat::emulate(&cu) && code[12] == 0xd65f03c0u;
+      _exit(ok ? 0 : 1);
+    }
+    int status = 0;
+    waitpid(child, &status, 0);
+    expect(WIFEXITED(status) && WEXITSTATUS(status) == 0, "the child's retab rewritten in the child");
+    expect(code[12] == 0xd503201fu, "the parent's code untouched by the child's rewrite");
+  }
+
   // MipadOS: LRCPC2 (the Kryo 585 has LRCPC, not ILRCPC): LDAPUR, LDAPURSB, STLUR, emulated.
   const uint64_t data = base + 0x10000;
   void* d = mmap(reinterpret_cast<void*>(data), 0x4000, PROT_READ | PROT_WRITE,
@@ -136,7 +162,7 @@ int main() {
              m.pc == base + 0x2000c,
          "stlur w3, [x1, #8] stores the low word");
   isa_compat::set_software_rcpc2(false);
-  expect(isa_compat::rewritten() == 4, "four sites rewritten");
+  expect(isa_compat::rewritten() == 4, "four sites rewritten in this process");
   printf("isatest: %s\n", failures ? "FAILED" : "ok");
   return failures ? 1 : 0;
 }

@@ -3,7 +3,26 @@
 MipadOS's own changes. Upstream iDroid's history is in the git log before the fork point
 (`7e59fc3`, "feat(sensors): motion sensors, device motion and screen rotation…").
 
-## Unreleased
+## 0.2.0-alpha.5 — the boot hang after mount: found and fixed
+
+From the tablet (0.2.0-alpha.4's diagnostic ZIP): launchd had used 446 s of CPU; its thread
+32438 was "running" at `pc 0x100047408`, `lr 0x10004788c` in both dumps (t+121 s, t+241 s).
+Disassembled (`.github/workflows/ipad-sym.yml`, launchd from the IPSW's OS image): that is
+launchd's handling of a child's end (`proc_pidinfo` for the exit reason, then
+`proc_pid_rusage`), and `0x10004788c` is `b 0x100047408`, which `0x100047408` (`mov x0, x21`)
+can only loop back to if it had become a `ret`.
+
+**Cause:** MipadOS's own PAC-site rewrite (0.2.0-alpha.1, `kernel/isa_compat.cpp`). It writes a
+plain instruction over an emulated RETAB/BLRAA/AUTIA through `/proc/self/mem`, which it opens
+once per process. But `/proc/self/mem` names the memory of the process that opened it, and a
+descriptor a child inherits across fork still writes into the parent. launchd had it open;
+`/sbin/mount`, forked from launchd, emulated a RETAB in its own dyld at `0x100047408` and
+wrote the RET into **launchd's** code there. Only on a processor without PAuth (the Snapdragon
+870): in CI the instructions never trap, so nothing was ever rewritten.
+
+**Fix:** each process opens its own: a descriptor whose opener is not this process is closed
+and the file opened again. isatest forks a child that rewrites a RETAB and checks the
+parent's code is untouched. Not yet seen on the tablet.
 
 - ikernel's dump watch dumps only a boot that stopped early (24 live processes or fewer): in CI
   a dump of a moving boot (158 processes at four minutes) froze each process in turn for over a

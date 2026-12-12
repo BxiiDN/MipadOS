@@ -132,9 +132,23 @@ uint64_t generic_code(uint64_t pointer, uint64_t modifier) {
 // the write is refused, the site keeps trapping and is emulated each time, as before.
 std::atomic<int> g_self_mem{-2};  // -2 not opened yet, -1 refused
 std::atomic<uint64_t> g_rewritten{0};
+// The process that opened g_self_mem. /proc/self/mem names the opener's memory for good: a
+// descriptor a child inherits across fork still writes into its parent. The Xiaomi Pad 6's
+// launchd (0.2.0-alpha.4) spun at 0x100047408 forever, right after its first children ended:
+// /sbin/mount, forked from it after launchd had opened the file, emulated a RETAB of its own
+// dyld at that address and wrote the RET into launchd's code, so launchd's `b 0x100047408`
+// came back to itself. Each process opens its own.
+std::atomic<pid_t> g_self_mem_pid{0};
 
 void rewrite_site(uint64_t pc, uint32_t plain) {
   if (pc >= loader::g_cache.base && pc < loader::g_cache.base + loader::g_cache.size) return;
+  const pid_t me = getpid();
+  if (g_self_mem_pid.load() != me) {
+    // Inherited from the parent (or never opened): not ours to write through.
+    int inherited = g_self_mem.exchange(-2);
+    if (inherited >= 0) close(inherited);
+    g_self_mem_pid.store(me);
+  }
   int fd = g_self_mem.load(std::memory_order_relaxed);
   if (fd == -2) {
     const int saved = errno;
