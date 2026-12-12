@@ -84,6 +84,7 @@ int main(int argc, char** argv) {
   const char* scratch = nullptr;
   const char* battery_socket = nullptr;
   int first_pid = -1;
+  int dump_after = 0;  // MipadOS: --dump-after SECONDS (proc::start_dump_watch)
   const char* envs[64];
   int nenv = 0;
   envs[nenv++] = "PATH=/usr/bin:/bin:/usr/sbin:/sbin";
@@ -96,6 +97,7 @@ int main(int argc, char** argv) {
     else if (!strcmp(argv[i], "-e") && i + 1 < argc && nenv < 62) envs[nenv++] = argv[++i];
     else if (!strcmp(argv[i], "--guest-env") && i + 1 < argc && proc::g_nguest_env < 16)
       proc::g_guest_env[proc::g_nguest_env++] = argv[++i];
+    else if (!strcmp(argv[i], "--dump-after") && i + 1 < argc) dump_after = atoi(argv[++i]);
     else if (!strcmp(argv[i], "--probe-after") && i + 1 < argc) g_probe_after = static_cast<uint32_t>(atoi(argv[++i]));
     else if (!strcmp(argv[i], "--poke") && i + 1 < argc) {
       char* end;
@@ -180,6 +182,7 @@ int main(int argc, char** argv) {
   if (gpu_host ? !gpu::use_host(gpu_host) : gpu_record && !gpu::use_record(gpu_record)) exit(2);
   vm::reserve_all();
   install_signal_handlers();
+  proc::start_dump_watch(dump_after);
   install_seccomp();
   char* gargv[64];
   int gargc = 0;

@@ -50,6 +50,9 @@ int32_t host_pid_of(int32_t pid);  // -1: no such process
 // Finds children of this process that died without saying so (see proc.cpp). Returns
 // whether it has children that run.
 bool poll_children();
+// MipadOS: --dump-after: the process table and every guest thread in the log, SECONDS after the
+// boot began and again twice as late (a thread of the first process).
+void start_dump_watch(int seconds);
 // The host pids of the guest processes that run (up to cap). Returns how many.
 int host_pids(int32_t* out, int cap);
 

@@ -346,6 +346,55 @@ void on_exit(int status) {
   self().task_gone = true;
 }
 
+// MipadOS: --dump-after SECONDS. A boot that stops says where without anyone sending a signal
+// (on the tablet the app cannot see its own processes' executables): this thread of the first
+// process, SECONDS after the boot began and again twice as late, logs the process table (pid,
+// parent, host pid, program, ended or not) and sends every live process the dump signal, so
+// that every guest thread's pc and frames are in the log.
+static int g_dump_after;
+
+static void* dump_watch_main(void*) {
+  for (int round = 1; round <= 2; ++round) {
+    struct timespec ts = {static_cast<time_t>(g_dump_after * round - (round == 2 ? g_dump_after : 0)), 0};
+    nanosleep(&ts, nullptr);
+    struct Entry { int32_t pid, ppid, host; bool exited; char path[96]; };
+    static Entry list[kMaxProcs];
+    int n = 0;
+    {
+      shm::Hold h(g->lock);
+      for (int k = 0; k < kMaxProcs; ++k) {
+        Proc& p = g->procs[k];
+        if (!p.used) continue;
+        Entry& e = list[n++];
+        e.pid = p.pid, e.ppid = p.ppid, e.host = p.host_pid, e.exited = p.exited;
+        snprintf(e.path, sizeof e.path, "%s", p.path);
+      }
+    }
+    logf("ikernel: dump %d at t+%.0fs: %d processes", round, boot_seconds(), n);
+    for (int k = 0; k < n; ++k)
+      logf("ikernel:   pid %d ppid %d host %d %s %s", list[k].pid, list[k].ppid, list[k].host,
+           list[k].exited ? "ended" : "live", list[k].path);
+    for (int k = 0; k < n; ++k) {
+      if (list[k].exited || list[k].host <= 0) continue;
+      ::kill(list[k].host, kDumpSignal);
+      struct timespec gap = {0, 400 * 1000 * 1000};
+      nanosleep(&gap, nullptr);
+    }
+  }
+  return nullptr;
+}
+
+void start_dump_watch(int seconds) {
+  if (seconds <= 0) return;
+  g_dump_after = seconds;
+  pthread_t t;
+  pthread_attr_t attr;
+  pthread_attr_init(&attr);
+  pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
+  create_host_thread(&t, &attr, dump_watch_main, nullptr);
+  pthread_attr_destroy(&attr);
+}
+
 // A process that is killed (SIGKILL from another guest, from Android, a crash inside the
 // kernel) never gets to say so. Its parent finds out here: called from time to time in
 // every process that has children, it marks those that have died exited (EVFILT_PROC

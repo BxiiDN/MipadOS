@@ -3,6 +3,22 @@
 MipadOS's own changes. Upstream iDroid's history is in the git log before the fork point
 (`7e59fc3`, "feat(sensors): motion sensors, device motion and screen rotation…").
 
+## 0.2.0-alpha.4 — the stopped boot's stacks, from ikernel itself
+
+From the tablet (0.2.0-alpha.3's diagnostic ZIP): with the GPU (the earlier boot,
+`ikernel.prev.log`) and with **CPU only** (`no-gpu`, this boot) alike, launchd stops right after
+`/sbin/mount` ends: the last program started is `mount` at t+0.8 s, nothing in six minutes. So
+the GPU is not the cause. The ZIP's process list was empty: HyperOS refuses an app the
+executable link of its own other processes, so the dump signal was never sent.
+
+- ikernel `--dump-after SECONDS` (the app passes 120): a thread of launchd's process logs the
+  process table (pid, parent, host pid, program, live or ended) two minutes into the boot and
+  again at four, and sends every live process the dump signal, so every guest thread's pc and
+  frames are in `ikernel.log` whatever the app can see.
+- The app finds iPadOS's processes by their command line where the executable link is refused
+  (Restart iPadOS and the Graphics and Display settings stop them through it too), and the
+  diagnostic ZIP lists each thread with its state and wait channel.
+
 ## 0.2.0-alpha.3 — where a stopped boot stands
 
 From the tablet (0.2.0-alpha.2's diagnostic ZIP): **Turnip now drives the Adreno 650**

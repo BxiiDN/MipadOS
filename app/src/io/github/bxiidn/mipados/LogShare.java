@@ -70,37 +70,37 @@ final class LogShare {
      */
     static String processes(boolean dump) {
         StringBuilder b = new StringBuilder("pid name state wchan utime+stime(ticks) rss(MiB) threads\n");
-        java.util.List<Integer> pids = new java.util.ArrayList<>();
-        File[] entries = new File("/proc").listFiles();
-        if (entries != null) {
-            for (File e : entries) {
-                int pid;
-                try {
-                    pid = Integer.parseInt(e.getName());
-                } catch (NumberFormatException x) {
-                    continue;
+        java.util.List<Integer> pids = Kernel.ikernelPids();
+        for (int pid : pids) {
+            String stat = first(new File("/proc/" + pid + "/stat"));
+            String state = "?", cpu = "?";
+            int close = stat.lastIndexOf(')');
+            if (close > 0) {
+                String[] f = stat.substring(close + 2).split(" ");
+                if (f.length > 13) {
+                    state = f[0];
+                    try { cpu = String.valueOf(Long.parseLong(f[11]) + Long.parseLong(f[12])); }
+                    catch (NumberFormatException x) { /* as read */ }
                 }
-                try {
-                    if (!android.system.Os.readlink("/proc/" + pid + "/exe").endsWith("/libikernel.so")) continue;
-                } catch (android.system.ErrnoException x) {
-                    continue;
+            }
+            b.append(pid).append(' ').append(first(new File("/proc/" + pid + "/comm")).trim()).append(' ')
+                    .append(state).append(' ').append(first(new File("/proc/" + pid + "/wchan")).trim())
+                    .append(' ').append(cpu).append(' ').append(rss(pid)).append(' ')
+                    .append(threads(pid)).append('\n');
+            // Each thread: its name, state and where the kernel holds it (wchan), and the
+            // system call it is in (syscall: number, then arguments; "running" outside one).
+            String[] tasks = new File("/proc/" + pid + "/task").list();
+            if (tasks != null) {
+                for (String t : tasks) {
+                    String ts = first(new File("/proc/" + pid + "/task/" + t + "/stat"));
+                    int c2 = ts.lastIndexOf(')');
+                    String tstate = c2 > 0 && ts.length() > c2 + 2 ? ts.substring(c2 + 2, c2 + 3) : "?";
+                    b.append("    task ").append(t).append(' ')
+                            .append(first(new File("/proc/" + pid + "/task/" + t + "/comm")).trim()).append(' ')
+                            .append(tstate).append(' ')
+                            .append(first(new File("/proc/" + pid + "/task/" + t + "/wchan")).trim()).append(" syscall ")
+                            .append(first(new File("/proc/" + pid + "/task/" + t + "/syscall")).trim()).append('\n');
                 }
-                String stat = first(new File("/proc/" + pid + "/stat"));
-                String state = "?", cpu = "?";
-                int close = stat.lastIndexOf(')');
-                if (close > 0) {
-                    String[] f = stat.substring(close + 2).split(" ");
-                    if (f.length > 13) {
-                        state = f[0];
-                        try { cpu = String.valueOf(Long.parseLong(f[11]) + Long.parseLong(f[12])); }
-                        catch (NumberFormatException x) { /* as read */ }
-                    }
-                }
-                b.append(pid).append(' ').append(first(new File("/proc/" + pid + "/comm")).trim()).append(' ')
-                        .append(state).append(' ').append(first(new File("/proc/" + pid + "/wchan")).trim())
-                        .append(' ').append(cpu).append(' ').append(rss(pid)).append(' ')
-                        .append(threads(pid)).append('\n');
-                pids.add(pid);
             }
         }
         b.append(pids.size()).append(" processes\n");

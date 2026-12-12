@@ -78,6 +78,10 @@ final class Kernel {
         // so that a boot that does not reach the Home Screen says why in the diagnostic ZIP.
         cmd.add("--log");
         cmd.add("proc");
+        // ... and two minutes in, and again at four, the process table and every guest thread's
+        // stack (proc::start_dump_watch): a boot that stops says where, in the ZIP.
+        cmd.add("--dump-after");
+        cmd.add("120");
         cmd.addAll(lines(new File(home, "ikernel.args")));
         java.util.List<String> program = lines(new File(home, "ikernel.run"));
         if (program.isEmpty()) cmd.add("/sbin/launchd"); else cmd.addAll(program);
@@ -271,6 +275,49 @@ final class Kernel {
      * this one did (seconds of stalls on a driver whose creates are slow). A host that has not
      * ended in HOST_EXIT_MS is killed. Not on the main thread: boot's callers run it on their own.
      */
+    /**
+     * MipadOS: the program a process of this app's runs, by its executable's path. On HyperOS
+     * (the Xiaomi Pad 6) readlink of another process's /proc/PID/exe is refused even within the
+     * app's own uid (0.2.0-alpha.3's diagnostic ZIP listed no process while the boot ran), so
+     * where it is, the first word of /proc/PID/cmdline answers: ikernel's processes are forks of
+     * the one the app started, and keep its argv[0], the library's path. Null: not readable.
+     */
+    static String program(int pid) {
+        try {
+            return Os.readlink("/proc/" + pid + "/exe");
+        } catch (ErrnoException x) {
+            // refused, or gone: the command line
+        }
+        try (java.io.FileInputStream in = new java.io.FileInputStream("/proc/" + pid + "/cmdline")) {
+            byte[] b = new byte[4096];
+            int n = in.read(b);
+            if (n <= 0) return null;
+            int end = 0;
+            while (end < n && b[end] != 0) end++;
+            return new String(b, 0, end, java.nio.charset.StandardCharsets.UTF_8);
+        } catch (IOException x) {
+            return null;
+        }
+    }
+
+    /** MipadOS: the pids of iPadOS's processes (ikernel's), as program() finds them. */
+    static java.util.List<Integer> ikernelPids() {
+        java.util.List<Integer> pids = new java.util.ArrayList<>();
+        File[] entries = new File("/proc").listFiles();
+        if (entries == null) return pids;
+        for (File e : entries) {
+            int pid;
+            try {
+                pid = Integer.parseInt(e.getName());
+            } catch (NumberFormatException x) {
+                continue;
+            }
+            String exe = program(pid);
+            if (exe != null && exe.endsWith("/libikernel.so")) pids.add(pid);
+        }
+        return pids;
+    }
+
     private static void killAll() {
         File[] entries = new File("/proc").listFiles();
         if (entries == null) return;
@@ -284,18 +331,15 @@ final class Kernel {
                 continue;
             }
             if (pid == self) continue;
-            try {
-                String exe = Os.readlink("/proc/" + pid + "/exe");
-                if (exe.endsWith("/libikernel.so")) {
-                    android.os.Process.killProcess(pid);
-                } else if (exe.endsWith("/" + Gpu.HOST)) {
-                    hosts.add(pid);
-                } else {
-                    for (String program : Gpu.PROGRAMS)
-                        if (exe.endsWith("/" + program)) android.os.Process.killProcess(pid);
-                }
-            } catch (ErrnoException x) {
-                // not ours, or gone
+            String exe = program(pid);
+            if (exe == null) continue;  // not ours, or gone
+            if (exe.endsWith("/libikernel.so")) {
+                android.os.Process.killProcess(pid);
+            } else if (exe.endsWith("/" + Gpu.HOST)) {
+                hosts.add(pid);
+            } else {
+                for (String program : Gpu.PROGRAMS)
+                    if (exe.endsWith("/" + program)) android.os.Process.killProcess(pid);
             }
         }
         for (int pid : hosts) {
